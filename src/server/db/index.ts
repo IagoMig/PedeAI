@@ -53,7 +53,15 @@ export class PedeAiDatabase {
     const connectionString = this.opts.connectionString ?? process.env.DATABASE_URL;
     if (connectionString && connectionString.trim().length > 0) {
       this.mode = 'pg';
-      this.pool = new pg.Pool({ connectionString });
+      const needsSsl =
+        connectionString.includes('supabase.com') ||
+        connectionString.includes('supabase.co') ||
+        connectionString.includes('sslmode=require');
+      this.pool = new pg.Pool({
+        connectionString,
+        ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+        max: process.env.VERCEL ? 5 : 10,
+      });
       await this.pool.query('SELECT 1');
       logger.info('Connected to external PostgreSQL database');
     } else {
@@ -99,13 +107,18 @@ export class PedeAiDatabase {
       .sort();
 
     await this.withSystemTx(async (tx) => {
-      await tx.query(`
-        CREATE TABLE IF NOT EXISTS public._schema_migrations (
-          filename TEXT PRIMARY KEY,
-          applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        );
-      `);
-      await tx.query(`ALTER TABLE public._schema_migrations ENABLE ROW LEVEL SECURITY;`);
+      const existsRes = await tx.query<{ exists: boolean }>(
+        `SELECT to_regclass('public._schema_migrations') IS NOT NULL AS exists`
+      );
+      if (!existsRes.rows[0]?.exists) {
+        await tx.query(`
+          CREATE TABLE IF NOT EXISTS public._schema_migrations (
+            filename TEXT PRIMARY KEY,
+            applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          );
+        `);
+        await tx.query(`ALTER TABLE public._schema_migrations ENABLE ROW LEVEL SECURITY;`);
+      }
       const appliedRes = await tx.query<{ filename: string }>(
         'SELECT filename FROM public._schema_migrations'
       );
