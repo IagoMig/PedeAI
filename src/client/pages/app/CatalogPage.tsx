@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Upload, Check, Trash2 } from 'lucide-react';
+import { Plus, Upload, Check, Trash2, Camera, Pencil, X } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatBRL, parseBRLToCents } from '../../../shared/utils';
 import { Badge, Button, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, useToast, resolveProductImage } from '../../design-system';
@@ -12,6 +12,9 @@ export function CatalogPage() {
   const [catOpen, setCatOpen] = useState(false);
   const [catName, setCatName] = useState('');
   const [prodOpen, setProdOpen] = useState(false);
+  const [editingProdId, setEditingProdId] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [quickUploadingId, setQuickUploadingId] = useState<string | null>(null);
   const [prodForm, setProdForm] = useState({ name: '', description: '', price: '', imageUrl: '', categoryId: '', stationId: '', trackStock: false });
 
   // PDF Importer
@@ -38,23 +41,103 @@ export function CatalogPage() {
     load();
   }
 
-  async function addProduct(e: React.FormEvent) {
-    e.preventDefault();
-    await apiFetch('/api/v1/tenant/catalog/products', {
+  async function uploadImageFile(file: File): Promise<string> {
+    const fd = new FormData();
+    fd.append('file', file);
+    const resp = await fetch('/api/v1/tenant/uploads/image', {
       method: 'POST',
-      json: {
-        name: prodForm.name,
-        description: prodForm.description,
-        priceCents: parseBRLToCents(prodForm.price),
-        imageUrl: prodForm.imageUrl || null,
-        categoryId: prodForm.categoryId || null,
-        kitchenStationId: prodForm.stationId || null,
-        trackStock: prodForm.trackStock,
-      },
+      credentials: 'include',
+      body: fd,
     });
+    const out = await resp.json();
+    if (!resp.ok) throw new Error(out.error || 'Falha ao enviar imagem.');
+    return out.url as string;
+  }
+
+  function openNewProductModal() {
+    setEditingProdId(null);
+    setProdForm({ name: '', description: '', price: '', imageUrl: '', categoryId: '', stationId: '', trackStock: false });
+    setProdOpen(true);
+  }
+
+  function openEditProductModal(p: any) {
+    setEditingProdId(p.id);
+    setProdForm({
+      name: p.name || '',
+      description: p.description || '',
+      price: (Number(p.price_cents || 0) / 100).toFixed(2).replace('.', ','),
+      imageUrl: p.image_url || '',
+      categoryId: p.category_id || '',
+      stationId: p.kitchen_station_id || '',
+      trackStock: Boolean(p.track_stock),
+    });
+    setProdOpen(true);
+  }
+
+  async function handleModalImageUpload(file: File) {
+    setUploadingImage(true);
+    try {
+      const url = await uploadImageFile(file);
+      setProdForm((f) => ({ ...f, imageUrl: url }));
+      toast('Foto carregada! Clique em Salvar produto para aplicar.', 'success');
+    } catch (err: any) {
+      toast(err.message, 'error');
+    } finally {
+      setUploadingImage(false);
+    }
+  }
+
+  async function handleQuickRowImageUpload(productId: string, file: File) {
+    setQuickUploadingId(productId);
+    try {
+      const url = await uploadImageFile(file);
+      await apiFetch(`/api/v1/tenant/catalog/products/${productId}`, {
+        method: 'PATCH',
+        json: { imageUrl: url },
+      });
+      toast('Foto do produto atualizada!', 'success');
+      load();
+    } catch (err: any) {
+      toast(err.message, 'error');
+    } finally {
+      setQuickUploadingId(null);
+    }
+  }
+
+  async function saveProduct(e: React.FormEvent) {
+    e.preventDefault();
+    const payload = {
+      name: prodForm.name,
+      description: prodForm.description,
+      priceCents: parseBRLToCents(prodForm.price),
+      imageUrl: prodForm.imageUrl.trim() ? prodForm.imageUrl.trim() : null,
+      categoryId: prodForm.categoryId || null,
+      kitchenStationId: prodForm.stationId || null,
+      trackStock: prodForm.trackStock,
+    };
+    if (editingProdId) {
+      await apiFetch(`/api/v1/tenant/catalog/products/${editingProdId}`, {
+        method: 'PATCH',
+        json: payload,
+      });
+      toast('Produto atualizado.', 'success');
+    } else {
+      await apiFetch('/api/v1/tenant/catalog/products', {
+        method: 'POST',
+        json: payload,
+      });
+      toast('Produto adicionado.', 'success');
+    }
+    setEditingProdId(null);
     setProdForm({ name: '', description: '', price: '', imageUrl: '', categoryId: '', stationId: '', trackStock: false });
     setProdOpen(false);
-    toast('Produto adicionado.', 'success');
+    load();
+  }
+
+  async function deleteProduct(p: any) {
+    if (!window.confirm(`Remover "${p.name}" do cardápio?`)) return;
+    await apiFetch(`/api/v1/tenant/catalog/products/${p.id}`, { method: 'DELETE' });
+    toast('Produto removido.', 'info');
     load();
   }
 
@@ -124,7 +207,7 @@ export function CatalogPage() {
         actions={
           <>
             <Button variant="secondary" onClick={() => setCatOpen(true)}>Nova categoria</Button>
-            <Button onClick={() => setProdOpen(true)}><Plus className="h-4 w-4" /> Novo produto</Button>
+            <Button onClick={openNewProductModal}><Plus className="h-4 w-4" /> Novo produto</Button>
           </>
         }
       />
@@ -158,11 +241,29 @@ export function CatalogPage() {
                   <tr key={p.id} className="hover:bg-[#FAF9F7]">
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-3">
-                        <img
-                          src={resolveProductImage(p.name, p.image_url)}
-                          alt={p.name}
-                          className="h-12 w-12 rounded-xl object-cover border border-[#E5E3DF] shrink-0"
-                        />
+                        <label
+                          className="relative group cursor-pointer shrink-0"
+                          title="Clique para trocar a foto do produto"
+                        >
+                          <img
+                            src={resolveProductImage(p.name, p.image_url)}
+                            alt={p.name}
+                            className={`h-12 w-12 rounded-xl object-cover border border-[#E5E3DF] ${quickUploadingId === p.id ? 'opacity-50' : ''}`}
+                          />
+                          <span className="absolute inset-0 rounded-xl bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                            <Camera className="h-4 w-4" />
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) void handleQuickRowImageUpload(p.id, f);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
                         <div className="min-w-0">
                           <p className="font-bold text-[#252525]">{p.name}</p>
                           {p.description && <p className="text-xs text-[#6B6B6B] line-clamp-1">{p.description}</p>}
@@ -175,10 +276,21 @@ export function CatalogPage() {
                         {p.availability_status === 'active' ? 'Ativo' : p.availability_status}
                       </Badge>
                     </td>
-                    <td className="py-3 px-4 text-right space-x-2">
+                    <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                      <Button variant="secondary" size="sm" onClick={() => openEditProductModal(p)}>
+                        <Pencil className="h-3.5 w-3.5" /> Editar
+                      </Button>
                       <Button variant="secondary" size="sm" onClick={() => toggleStatus(p)}>
                         {p.availability_status === 'active' ? 'Pausar' : 'Ativar'}
                       </Button>
+                      <button
+                        type="button"
+                        onClick={() => deleteProduct(p)}
+                        className="inline-flex items-center justify-center p-1.5 rounded-lg text-[#6B6B6B] hover:text-[#9B2226] cursor-pointer align-middle"
+                        title="Remover produto"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -311,8 +423,51 @@ export function CatalogPage() {
         </form>
       </Modal>
 
-      <Modal open={prodOpen} onClose={() => setProdOpen(false)} title="Novo produto">
-        <form onSubmit={addProduct} className="space-y-4">
+      <Modal
+        open={prodOpen}
+        onClose={() => {
+          setProdOpen(false);
+          setEditingProdId(null);
+        }}
+        title={editingProdId ? 'Editar produto' : 'Novo produto'}
+      >
+        <form onSubmit={saveProduct} className="space-y-4">
+          <div className="flex items-center gap-4">
+            <img
+              src={resolveProductImage(prodForm.name || 'Produto', prodForm.imageUrl || null)}
+              alt="Prévia do produto"
+              className="h-16 w-16 rounded-xl object-cover border border-[#E5E3DF] shrink-0"
+            />
+            <div className="flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E3DF] bg-[#FAF9F7] px-3 py-1.5 text-xs font-semibold cursor-pointer hover:bg-[#EFECE6]">
+                  <Upload className="h-3.5 w-3.5 text-[#702C3B]" />
+                  <span>{uploadingImage ? 'Enviando foto...' : 'Enviar foto do dispositivo'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleModalImageUpload(f);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                {prodForm.imageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setProdForm({ ...prodForm, imageUrl: '' })}
+                    className="inline-flex items-center gap-1 text-xs text-[#6B6B6B] hover:text-[#9B2226] cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" /> Remover foto
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-[#6B6B6B]">PNG, JPG ou WEBP até 5MB.</p>
+            </div>
+          </div>
+
           <Field label="Nome do produto">
             <Input required value={prodForm.name} onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })} />
           </Field>
@@ -330,8 +485,8 @@ export function CatalogPage() {
               </Select>
             </Field>
           </div>
-          <Field label="Foto do produto (URL opcional)">
-            <Input value={prodForm.imageUrl} onChange={(e) => setProdForm({ ...prodForm, imageUrl: e.target.value })} placeholder="Ex: /assets/food/burger-bordo.jpg" />
+          <Field label="Ou URL da foto (opcional)">
+            <Input value={prodForm.imageUrl} onChange={(e) => setProdForm({ ...prodForm, imageUrl: e.target.value })} placeholder="https://... ou /api/v1/public/media/..." />
           </Field>
           <Field label="Setor KDS">
             <Select value={prodForm.stationId} onChange={(e) => setProdForm({ ...prodForm, stationId: e.target.value })}>
@@ -343,7 +498,9 @@ export function CatalogPage() {
             <input type="checkbox" checked={prodForm.trackStock} onChange={(e) => setProdForm({ ...prodForm, trackStock: e.target.checked })} className="accent-[#702C3B]" />
             Controlar estoque simples deste produto
           </label>
-          <Button type="submit" className="w-full">Salvar produto</Button>
+          <Button type="submit" className="w-full" disabled={uploadingImage}>
+            {editingProdId ? 'Salvar alterações' : 'Salvar produto'}
+          </Button>
         </form>
       </Modal>
     </div>

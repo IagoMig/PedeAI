@@ -265,15 +265,15 @@ catalogRouter.patch('/catalog/products/:id', requirePermission('products.manage'
                 kitchen_station_id = CASE WHEN $3::boolean THEN $4 ELSE kitchen_station_id END,
                 name = COALESCE($5, name),
                 description = COALESCE($6, description),
-                image_url = COALESCE($7, image_url),
-                price_cents = COALESCE($8, price_cents),
-                cost_cents = COALESCE($9, cost_cents),
-                availability_status = COALESCE($10, availability_status),
-                prep_time_minutes = COALESCE($11, prep_time_minutes),
-                is_featured = COALESCE($12, is_featured),
-                track_stock = COALESCE($13, track_stock),
+                image_url = CASE WHEN $7::boolean THEN $8 ELSE image_url END,
+                price_cents = COALESCE($9, price_cents),
+                cost_cents = COALESCE($10, cost_cents),
+                availability_status = COALESCE($11, availability_status),
+                prep_time_minutes = COALESCE($12, prep_time_minutes),
+                is_featured = COALESCE($13, is_featured),
+                track_stock = COALESCE($14, track_stock),
                 updated_at = now()
-          WHERE id = $14 AND tenant_id = $15
+          WHERE id = $15 AND tenant_id = $16
           RETURNING *`,
         [
           body.categoryId !== undefined,
@@ -282,6 +282,7 @@ catalogRouter.patch('/catalog/products/:id', requirePermission('products.manage'
           body.kitchenStationId ?? null,
           body.name ?? null,
           body.description ?? null,
+          body.imageUrl !== undefined,
           body.imageUrl ?? null,
           body.priceCents ?? null,
           body.costCents ?? null,
