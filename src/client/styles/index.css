@@ -1,0 +1,175 @@
+@import "tailwindcss";
+
+@theme {
+  --color-wine: #5B1728;
+  --color-wine-deep: #3D0D1B;
+  --color-bordo: #702C3B;
+  --color-bordo-hover: #5B1728;
+  --color-bordo-soft: #F4ECEE;
+  --color-canvas: #F7F5F2;
+  --color-surface: #FFFFFF;
+  --color-ink: #252525;
+  --color-muted: #6B6B6B;
+  --color-border: #E5E3DF;
+  --color-success: #1F6E4A;
+  --color-warning: #9A5B13;
+  --color-danger: #9B2226;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  html, body {
+    font-family: var(--font-sans);
+    background-color: #F7F5F2;
+    color: #252525;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+  }
+
+  button, a, input, select, textarea {
+    font-family: var(--font-sans);
+  }
+
+  :focus-visible {
+    outline: 2px solid #702C3B;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Glassmorphism elegante e moderado — reservado para modais, popovers, menus flutuantes e barras sobrepostas */
+.glass-overlay {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(229, 227, 223, 0.9);
+}
+
+.glass-wine {
+  background: rgba(61, 13, 27, 0.84);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.glass-wine-popover {
+  background: rgba(91, 23, 40, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+/* Superfícies com profundidade discreta Apple-like (sem sombras pesadas) */
+.surface-elevated {
+  background-color: #FFFFFF;
+  border: 1px solid #E5E3DF;
+  border-radius: 18px;
+  box-shadow: 0 2px 10px rgba(37, 37, 37, 0.035);
+}
+
+.hairline-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E5E3DF;
+  border-radius: 16px;
+  box-shadow: 0 1px 4px rgba(37, 37, 37, 0.03);
+}
+
+.wine-stage-shadow {
+  box-shadow: 0 18px 44px rgba(24, 4, 10, 0.22);
+}
+
+/* Animações sutis de entrada e revelação no scroll */
+@keyframes fadeUpSubtle {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUpSubtle 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reveal-block {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal-block.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .reveal-block {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
+.kds-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.kds-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(160, 152, 145, 0.45);
+  border-radius: 9999px;
+}
+
+.wine-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.wine-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.2);
+  border-radius: 9999px;
+}
+
+/* Impressão limpa de comanda térmica (somente texto puro, zero imagens ou menus do sistema) */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #thermal-comanda-print,
+  #thermal-comanda-print * {
+    visibility: visible !important;
+  }
+  #thermal-comanda-print img {
+    display: none !important;
+  }
+  #thermal-comanda-print {
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 80mm !important;
+    padding: 4mm !important;
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+}
