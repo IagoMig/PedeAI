@@ -476,6 +476,13 @@ const isDirectEntry =
   process.argv[1]?.replace(/\\/g, '/').endsWith('whatsapp/worker.js');
 
 if (isDirectEntry) {
+  process.on('unhandledRejection', (reason) => {
+    logger.error('Unhandled rejection in WhatsApp worker', { err: String(reason) });
+  });
+  process.on('uncaughtException', (err) => {
+    logger.error('Uncaught exception in WhatsApp worker', { err: err.message });
+  });
+
   startWhatsAppWorker().catch((err) => {
     logger.error('Fatal error in WhatsApp worker', { err: String(err) });
     process.exit(1);
