@@ -137,7 +137,24 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         // ignore
       }
     });
-    return () => es.close();
+    es.addEventListener('table.call_waiter', (e: MessageEvent) => {
+      try {
+        const parsed = JSON.parse(e.data);
+        toast(parsed.payload?.title || 'Chamado de garçom na mesa!', 'info');
+        if (soundOn) playOrderAlertChime();
+        loadNotifications();
+      } catch {
+        // ignore
+      }
+    });
+    // Poll leve de fallback para ambientes serverless (garante alerta de garçom/pedidos em tempo real)
+    const poll = setInterval(() => {
+      loadNotifications();
+    }, 12000);
+    return () => {
+      clearInterval(poll);
+      es.close();
+    };
   }, [soundOn]);
 
   async function markAllRead() {

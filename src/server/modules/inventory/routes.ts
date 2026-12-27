@@ -59,7 +59,13 @@ inventoryRouter.get('/inventory', requirePermission('products.manage'), async (r
           [tenantId]
         )
       ).rows;
-      return { productStock, ingredients, suppliers, recipes, movements };
+      const catalogProducts = (
+        await tx.query(
+          `SELECT id, name, price_cents FROM public.products WHERE tenant_id = $1 ORDER BY name ASC`,
+          [tenantId]
+        )
+      ).rows;
+      return { productStock, ingredients, suppliers, recipes, movements, catalogProducts };
     });
     res.json(data);
   } catch (err) {
@@ -102,7 +108,7 @@ inventoryRouter.post('/inventory/ingredients', requirePermission('products.manag
         name: z.string().min(2).max(100),
         unit: z.enum(['un', 'g', 'kg', 'ml', 'l', 'pct', 'cx']).default('un'),
         unitCostCents: z.number().int().min(0),
-        quantity: z.number().min(0).default(0),
+        quantity: z.number().default(0),
         minQuantity: z.number().min(0).default(0),
         supplierId: z.string().uuid().optional().nullable(),
         expiryDate: z.string().optional().nullable(),
@@ -120,6 +126,22 @@ inventoryRouter.post('/inventory/ingredients', requirePermission('products.manag
       ).rows[0];
     });
     res.status(201).json({ ingredient });
+  } catch (err) {
+    next(err);
+  }
+});
+
+inventoryRouter.delete('/inventory/ingredients/:id', requirePermission('products.manage'), async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.activeTenantId!;
+    const userId = req.auth!.userId;
+    await db.withTenantTx({ userId, tenantId }, async (tx) => {
+      await tx.query(
+        'DELETE FROM public.ingredients WHERE id = $1 AND tenant_id = $2',
+        [req.params.id, tenantId]
+      );
+    });
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }
@@ -146,7 +168,7 @@ inventoryRouter.post('/inventory/movements', requirePermission('products.manage'
       if (body.itemType === 'ingredient') {
         await tx.query(
           `UPDATE public.ingredients
-              SET quantity = GREATEST(0, quantity + $1),
+              SET quantity = quantity + $1,
                   unit_cost_cents = COALESCE($2, unit_cost_cents),
                   updated_at = now()
             WHERE id = $3 AND tenant_id = $4`,
@@ -159,7 +181,7 @@ inventoryRouter.post('/inventory/movements', requirePermission('products.manage'
         );
       } else {
         await tx.query(
-          `UPDATE public.inventory_items SET quantity = GREATEST(0, quantity + $1), updated_at = now()
+          `UPDATE public.inventory_items SET quantity = quantity + $1, updated_at = now()
             WHERE product_id = $2 AND tenant_id = $3`,
           [delta, body.itemId, tenantId]
         );
@@ -232,6 +254,57 @@ inventoryRouter.post('/inventory/recipes', requirePermission('products.manage'),
       return { recipeId, estimatedCostCents: totalCostCents };
     });
     res.status(201).json(recipe);
+  } catch (err) {
+    next(err);
+  }
+});
+
+inventoryRouter.delete('/inventory/recipes/:recipeId/items/:itemId', requirePermission('products.manage'), async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.activeTenantId!;
+    const userId = req.auth!.userId;
+    await db.withTenantTx({ userId, tenantId }, async (tx) => {
+      await tx.query(
+        'DELETE FROM public.recipe_items WHERE id = $1 AND recipe_id = $2 AND tenant_id = $3',
+        [req.params.itemId, req.params.recipeId, tenantId]
+      );
+      const rec = (
+        await tx.query<{ product_id: string }>(
+          'SELECT product_id FROM public.recipes WHERE id = $1 AND tenant_id = $2 LIMIT 1',
+          [req.params.recipeId, tenantId]
+        )
+      ).rows[0];
+      if (rec) {
+        const cmvRes = await tx.query<{ total: string }>(
+          `SELECT COALESCE(SUM(ROUND(ri.quantity * i.unit_cost_cents)), 0)::text AS total
+             FROM public.recipe_items ri
+             JOIN public.ingredients i ON i.id = ri.ingredient_id
+            WHERE ri.recipe_id = $1 AND ri.tenant_id = $2`,
+          [req.params.recipeId, tenantId]
+        );
+        await tx.query(
+          'UPDATE public.products SET cost_cents = $1, updated_at = now() WHERE id = $2 AND tenant_id = $3',
+          [Number(cmvRes.rows[0]?.total ?? 0), rec.product_id, tenantId]
+        );
+      }
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+inventoryRouter.delete('/inventory/recipes/:recipeId', requirePermission('products.manage'), async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.activeTenantId!;
+    const userId = req.auth!.userId;
+    await db.withTenantTx({ userId, tenantId }, async (tx) => {
+      await tx.query('DELETE FROM public.recipes WHERE id = $1 AND tenant_id = $2', [
+        req.params.recipeId,
+        tenantId,
+      ]);
+    });
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }

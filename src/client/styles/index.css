@@ -234,21 +234,65 @@ html.admin-dark body {
   background-color: #2D1618;
 }
 
+.admin-dark main .bg-\[\#F2F0EC\],
+.admin-dark main .bg-\[\#F5F3F0\],
+.admin-dark [role="dialog"] .bg-\[\#F2F0EC\] {
+  background-color: #282325;
+}
+
+.admin-dark main .bg-\[\#FDF3E7\],
+.admin-dark [role="dialog"] .bg-\[\#FDF3E7\] {
+  background-color: #2E2213;
+}
+
+.admin-dark main .bg-\[\#FCECEE\],
+.admin-dark [role="dialog"] .bg-\[\#FCECEE\] {
+  background-color: #32161A;
+}
+
 .admin-dark main .text-\[\#252525\],
 .admin-dark header .text-\[\#252525\],
 .admin-dark [role="dialog"] .text-\[\#252525\] {
-  color: #F3EFEA;
+  color: #F4F0EC;
 }
 
 .admin-dark main .text-\[\#6B6B6B\],
 .admin-dark header .text-\[\#6B6B6B\],
 .admin-dark [role="dialog"] .text-\[\#6B6B6B\] {
-  color: #A69FA2;
+  color: #BDB5B8;
 }
 
 .admin-dark main .text-\[\#702C3B\],
-.admin-dark main .text-\[\#5B1728\] {
-  color: #D98A9C;
+.admin-dark main .text-\[\#5B1728\],
+.admin-dark main .text-\[\#3D0D1B\],
+.admin-dark [role="dialog"] .text-\[\#702C3B\],
+.admin-dark [role="dialog"] .text-\[\#5B1728\] {
+  color: #E89FB0;
+}
+
+.admin-dark main .text-\[\#1F6E4A\],
+.admin-dark [role="dialog"] .text-\[\#1F6E4A\] {
+  color: #7EE0AD;
+}
+
+.admin-dark main .text-\[\#9A5B13\],
+.admin-dark [role="dialog"] .text-\[\#9A5B13\] {
+  color: #F6C87D;
+}
+
+.admin-dark main .text-\[\#9B2226\],
+.admin-dark main .text-\[\#9B1C1C\],
+.admin-dark [role="dialog"] .text-\[\#9B2226\] {
+  color: #F7949A;
+}
+
+/* Garantir texto branco puro em botões/badges com fundo bordô escuro */
+.admin-dark main .bg-\[\#702C3B\],
+.admin-dark main .bg-\[\#5B1728\],
+.admin-dark main .bg-\[\#3D0D1B\],
+.admin-dark [role="dialog"] .bg-\[\#702C3B\],
+.admin-dark [role="dialog"] .bg-\[\#5B1728\] {
+  color: #FFFFFF;
 }
 
 .admin-dark main .border-\[\#E5E3DF\],

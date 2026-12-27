@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../../db/index.js';
+import { eventBus } from '../../lib/events.js';
 import { calculateOrderTotals, createPersistedOrder, HttpError } from '../orders/order-engine.js';
 import { isStoreOpenNow, normalizePhone } from '../../../shared/utils.js';
 
@@ -552,15 +553,23 @@ publicSiteRouter.post('/table/:qrToken/request', async (req, res, next) => {
           meta.id,
         ]);
       }
+      const title = type === 'bill' ? `Conta solicitada — ${meta.name}` : `Chamado de garçom — ${meta.name}`;
+      const body =
+        type === 'bill'
+          ? `O cliente da ${meta.name} pediu a conta.`
+          : `A ${meta.name} está chamando o garçom.`;
       await tx.query(
         `INSERT INTO public.notifications (tenant_id, type, title, body, severity, link_url)
-         VALUES ($1,'order.new',$2,$3,'warning','/app/salao')`,
-        [
-          meta.tenant_id,
-          type === 'bill' ? `Conta solicitada — ${meta.name}` : `Chamado de garçom — ${meta.name}`,
-          type === 'bill' ? `O cliente da ${meta.name} pediu a conta.` : `A ${meta.name} solicitou atendimento.`,
-        ]
+         VALUES ($1,$2,$3,$4,'warning','/app/salao')`,
+        [meta.tenant_id, type === 'bill' ? 'table.bill' : 'table.call_waiter', title, body]
       );
+      eventBus.publish(meta.tenant_id, 'table.call_waiter', {
+        tableId: meta.id,
+        tableName: meta.name,
+        type,
+        title,
+        body,
+      });
     });
     res.json({ ok: true });
   } catch (err) {
