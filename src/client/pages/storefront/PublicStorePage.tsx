@@ -445,9 +445,11 @@ export function PublicStorePage() {
           className="w-full max-w-[480px] min-h-screen flex flex-col items-center justify-center gap-4 px-8 text-white"
           style={{ backgroundColor: STORE_CANVAS }}
         >
-          <div className="h-14 w-14 rounded-2xl bg-[#461221] border border-white/15 flex items-center justify-center text-lg font-extrabold tracking-tight">
-            P
-          </div>
+          <img
+            src="/assets/brand/pedeai-logo.jpg"
+            alt="PedeAí"
+            className="h-14 w-auto rounded-2xl object-contain border border-white/15"
+          />
           <div className="w-36 h-1 rounded-full bg-white/15 overflow-hidden">
             <div className="h-full w-full bg-white/80 animate-splash-bar" />
           </div>

@@ -4,23 +4,23 @@ import { Menu, X } from 'lucide-react';
 import { Button } from '../design-system';
 import { useAuth } from '../lib/auth-context';
 
-export function BrandMark({ dark = false }: { dark?: boolean }) {
+export function BrandMark({
+  dark = false,
+  size = 'md',
+}: {
+  dark?: boolean;
+  size?: 'sm' | 'md' | 'lg';
+}) {
+  const heightClass = size === 'sm' ? 'h-8' : size === 'lg' ? 'h-12' : 'h-10';
   return (
-    <span className="inline-flex items-center gap-2.5 select-none">
-      <span
-        className={`inline-flex h-8 w-8 items-center justify-center rounded-xl text-sm font-extrabold tracking-tight font-display ${
-          dark ? 'bg-white text-[#5B1728]' : 'bg-[#5B1728] text-white'
+    <span className="inline-flex items-center select-none">
+      <img
+        src="/assets/brand/pedeai-logo.jpg"
+        alt="PedeAí"
+        className={`${heightClass} w-auto rounded-xl object-contain ${
+          dark ? 'ring-1 ring-white/15' : 'ring-1 ring-[#3D0D1B]/15'
         }`}
-      >
-        P
-      </span>
-      <span
-        className={`font-display text-lg font-extrabold tracking-tight ${
-          dark ? 'text-white' : 'text-[#252525]'
-        }`}
-      >
-        PedeAí
-      </span>
+      />
     </span>
   );
 }
