@@ -548,8 +548,8 @@ whatsappTenantRouter.post('/whatsapp/conversations/:id/reply', requirePermission
     const userId = req.auth!.userId;
     await db.withTenantTx({ userId, tenantId }, async (tx) => {
       const conv = (
-        await tx.query<{ customer_phone: string; channel: string }>(
-          `SELECT customer_phone, channel FROM public.conversations WHERE id = $1 AND tenant_id = $2 LIMIT 1`,
+        await tx.query<{ customer_phone: string; channel: string; remote_jid: string | null }>(
+          `SELECT customer_phone, channel, remote_jid FROM public.conversations WHERE id = $1 AND tenant_id = $2 LIMIT 1`,
           [req.params.id, tenantId]
         )
       ).rows[0];
@@ -573,7 +573,7 @@ whatsappTenantRouter.post('/whatsapp/conversations/:id/reply', requirePermission
           conversationId: req.params.id,
           recipientPhone: conv.customer_phone,
           messageType: 'text',
-          payload: { text: body.trim() },
+          payload: { text: body.trim(), remoteJid: conv.remote_jid ?? undefined },
           idempotencyKey: `human-reply:${req.params.id}:${Date.now()}`,
         });
       }

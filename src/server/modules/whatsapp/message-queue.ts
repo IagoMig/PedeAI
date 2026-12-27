@@ -12,6 +12,7 @@ export interface OutboundQueueRow {
     attachmentType?: 'pdf_menu';
     filename?: string;
     caption?: string;
+    remoteJid?: string;
   };
   attempts: number;
   max_attempts: number;
@@ -89,14 +90,15 @@ export async function enqueueOrderStatusNotification(
   );
   const restName = restRes.rows[0]?.name || 'Restaurante';
 
-  const convRes = await tx.query<{ id: string }>(
-    `SELECT id FROM public.conversations
+  const convRes = await tx.query<{ id: string; remote_jid: string | null }>(
+    `SELECT id, remote_jid FROM public.conversations
       WHERE tenant_id = $1 AND customer_phone = $2 AND channel = 'whatsapp'
       ORDER BY last_message_at DESC
       LIMIT 1`,
     [params.tenantId, cleanPhone]
   );
   const conversationId = convRes.rows[0]?.id ?? null;
+  const remoteJid = convRes.rows[0]?.remote_jid ?? undefined;
 
   const text = buildOrderStatusMessage(
     params.status,
@@ -111,7 +113,7 @@ export async function enqueueOrderStatusNotification(
     conversationId,
     recipientPhone: cleanPhone,
     messageType: 'text',
-    payload: { text },
+    payload: { text, remoteJid },
     idempotencyKey: `order-status:${params.orderId}:${params.status}`,
   });
 

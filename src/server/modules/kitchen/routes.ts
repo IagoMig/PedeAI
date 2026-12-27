@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { db } from '../../db/index.js';
 import { eventBus } from '../../lib/events.js';
 import { requirePermission, requireTenant } from '../auth/middleware.js';
+import { enqueueOrderStatusNotification } from '../whatsapp/message-queue.js';
 
 export const kitchenRouter = Router();
 kitchenRouter.use(requireTenant);
@@ -68,15 +69,39 @@ kitchenRouter.patch('/kds/tickets/:id/status', requirePermission('orders.status'
       if (!t) return null;
 
       if (status === 'preparing') {
-        await tx.query(
-          `UPDATE public.orders SET status = 'preparing', updated_at = now() WHERE id = $1 AND status IN ('new','confirmed')`,
+        const upd = await tx.query<{ order_number: number; customer_phone: string | null; fulfillment_type: string }>(
+          `UPDATE public.orders SET status = 'preparing', updated_at = now()
+            WHERE id = $1 AND status IN ('new','confirmed')
+            RETURNING order_number, customer_phone, fulfillment_type`,
           [t.order_id]
         );
+        if (upd.rows[0]) {
+          await enqueueOrderStatusNotification(tx, {
+            tenantId,
+            orderId: t.order_id,
+            orderNumber: upd.rows[0].order_number,
+            status: 'preparing',
+            customerPhone: upd.rows[0].customer_phone,
+            fulfillmentType: upd.rows[0].fulfillment_type,
+          });
+        }
       } else if (status === 'ready') {
-        await tx.query(
-          `UPDATE public.orders SET status = 'ready', updated_at = now() WHERE id = $1 AND status IN ('new','confirmed','preparing')`,
+        const upd = await tx.query<{ order_number: number; customer_phone: string | null; fulfillment_type: string }>(
+          `UPDATE public.orders SET status = 'ready', updated_at = now()
+            WHERE id = $1 AND status IN ('new','confirmed','preparing')
+            RETURNING order_number, customer_phone, fulfillment_type`,
           [t.order_id]
         );
+        if (upd.rows[0]) {
+          await enqueueOrderStatusNotification(tx, {
+            tenantId,
+            orderId: t.order_id,
+            orderNumber: upd.rows[0].order_number,
+            status: 'ready',
+            customerPhone: upd.rows[0].customer_phone,
+            fulfillmentType: upd.rows[0].fulfillment_type,
+          });
+        }
       }
       eventBus.publish(tenantId, 'kds.updated', { ticketId: t.id, orderId: t.order_id, status });
       return t;

@@ -154,8 +154,16 @@ export function parseMoneyCents(text: string): number | null {
  * modificadores do tipo "sem cebola e com cheddar extra" ou "x-bacon com bacon extra".
  */
 export function splitItemClauses(normText: string): string[] {
+  // Suporta listas em múltiplas linhas com marcadores ("- 1 x-bacon\n- 2 coca", "1) x-bacon\n2) batata")
+  const cleanedLines = normText
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*(?:[-•*]|\d+[.)])\s+/, '').trim())
+    .filter((line) => line.length > 0);
+
+  const joined = cleanedLines.join('\n');
+
   // Proteger "sem X e com Y" / "sem X e sem Y" / "com X e Y" antes de quebrar em " e "
-  const protectedText = normText
+  const protectedText = joined
     .replace(/\b(sem\s+[a-z0-9\s]{2,20}?)\s+e\s+(com|sem)\b/gi, '$1 __AND__ $2')
     .replace(/\b(com\s+[a-z0-9\s]{2,20}?)\s+e\s+(com|sem)\b/gi, '$1 __AND__ $2');
 

@@ -214,7 +214,7 @@ describe('PedeAí Atendente Inteligente de WhatsApp — Cenários Obrigatórios 
     await testDb.close();
   });
 
-  it('Cenário A — Pedido simples ("Quero um x-bacon.")', async () => {
+  it('Cenário A — Pedido simples ("Quero um x-bacon.") oferece bebida/mais itens e avança quando cliente diz "só isso"', async () => {
     const convId = await createConv('11910000001');
     const res = await testDb.withSystemTx((tx) =>
       runConversationEngine(tx, {
@@ -227,7 +227,28 @@ describe('PedeAí Atendente Inteligente de WhatsApp — Cenários Obrigatórios 
       })
     );
     expect(res.replies[0]).toMatch(/X-Bacon/i);
-    expect(res.stateAfter).toBe('SELECTING_DELIVERY');
+    expect(res.replies[0]).toMatch(/bebida/i);
+    expect(res.replies[0]).toMatch(/Coca-Cola Zero/i);
+    expect(res.stateAfter).toBe('BUILDING_CART');
+
+    // Cliente salvo automaticamente no CRM
+    const cust = await testDb.withSystemTx(async (tx) =>
+      (await tx.query<{ name: string; tags: string[] }>('SELECT name, tags FROM public.customers WHERE tenant_id = $1 AND phone = $2', [tenantAId, '11910000001'])).rows[0]
+    );
+    expect(cust).toBeTruthy();
+    expect(cust.tags).toContain('whatsapp');
+
+    const next = await testDb.withSystemTx((tx) =>
+      runConversationEngine(tx, {
+        tenantId: tenantAId,
+        conversationId: convId,
+        customerPhone: '11910000001',
+        customerName: 'Cliente A',
+        messageText: 'só isso',
+        channel: 'whatsapp',
+      })
+    );
+    expect(next.stateAfter).toBe('SELECTING_DELIVERY');
   });
 
   it('Cenário B — Pedido com vários itens e tamanho ("Me manda dois x-bacon, uma batata grande e uma coca zero.")', async () => {

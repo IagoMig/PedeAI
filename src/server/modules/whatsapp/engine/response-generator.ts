@@ -38,40 +38,62 @@ function getTimeGreeting(): string {
   return 'boa noite';
 }
 
+export function getStoreOnlineUrl(slug: string): string {
+  const base = (process.env.PUBLIC_APP_URL || 'https://pede-ai-phi.vercel.app').replace(/\/$/, '');
+  return `${base}/${slug}`;
+}
+
 export function buildGreetingReply(
   knowledge: RestaurantKnowledge,
   memory: ConversationMemory
 ): string {
+  const storeUrl = getStoreOnlineUrl(knowledge.slug);
   if (knowledge.settings.greetingMessage?.trim()) {
-    return knowledge.settings.greetingMessage.trim();
+    return `${knowledge.settings.greetingMessage.trim()}\n\nObs: Não ouvimos áudios por aqui (envie por texto). Se preferir pedir pelo cardápio online: ${storeUrl}`;
   }
   const period = getTimeGreeting();
   const p: ChatbotPersonality = knowledge.settings.personality;
   const botIntro =
     knowledge.settings.botName && knowledge.settings.botName !== 'Atendente Virtual'
       ? ` Sou ${knowledge.settings.botName}, atendente virtual de *${knowledge.name}*.`
-      : ` Aqui é o atendimento virtual de *${knowledge.name}*.`;
+      : ` Atendimento virtual de *${knowledge.name}*.`;
+  const audioAndLinkNote = `\n\nObs: Não ouvimos áudios por aqui — envie seu pedido por texto (pode mandar vários itens em lista). Se preferir, peça direto pelo nosso app: ${storeUrl}`;
 
   const templates: Record<ChatbotPersonality, string[]> = {
     friendly: [
-      `Oi, ${period}! Tudo bem?${emoji(knowledge, '😊')}${botIntro} O que você vai querer pedir hoje? Se quiser, posso te enviar nosso cardápio.`,
-      `Olá, ${period}!${emoji(knowledge, '👋')}${botIntro} Como posso te ajudar hoje? Pode me dizer o que deseja pedir ou pedir o cardápio.`,
+      `Oi, ${period}! Tudo bem?${emoji(knowledge, '😊')}${botIntro} O que você vai querer pedir hoje? Se quiser, posso enviar o cardápio.${audioAndLinkNote}`,
+      `Olá, ${period}!${emoji(knowledge, '👋')}${botIntro} Como posso te ajudar hoje? Pode mandar os itens que deseja ou pedir o cardápio.${audioAndLinkNote}`,
     ],
     objective: [
-      `Olá, ${period}. Atendimento virtual de *${knowledge.name}*. Qual item você gostaria de pedir ou prefere receber o cardápio?`,
+      `Olá, ${period}. Atendimento virtual de *${knowledge.name}*. Qual item você deseja pedir ou prefere receber o cardápio em PDF?${audioAndLinkNote}`,
     ],
     casual: [
-      `Opa, ${period}! Tudo certo?${emoji(knowledge, '😄')}${botIntro} Já sabe o que vai pedir hoje ou quer dar uma olhada no cardápio?`,
+      `Opa, ${period}! Tudo certo?${emoji(knowledge, '😄')}${botIntro} Já sabe o que vai pedir hoje ou quer o cardápio?${audioAndLinkNote}`,
     ],
     formal: [
-      `Olá, ${period}. Seja bem-vindo(a) a *${knowledge.name}*.${botIntro} Como posso auxiliá-lo(a) com seu pedido hoje?`,
+      `Olá, ${period}. Seja bem-vindo(a) a *${knowledge.name}*.${botIntro} Como posso auxiliá-lo(a) com seu pedido hoje?${audioAndLinkNote}`,
     ],
     family: [
-      `Oi, ${period}! Que bom ter você por aqui em *${knowledge.name}*!${emoji(knowledge, '😊')} O que vamos preparar pra você hoje?`,
+      `Oi, ${period}! Que bom ter você por aqui em *${knowledge.name}*!${emoji(knowledge, '😊')} O que vamos preparar pra você hoje?${audioAndLinkNote}`,
     ],
   };
 
   return pickVariant(`greeting_${p}`, templates[p], memory);
+}
+
+export function buildDrinkUpsellReply(
+  lead: string,
+  drinks: ProductRecord[]
+): string {
+  const list = drinks
+    .slice(0, 6)
+    .map((d) => `• *${d.name}* — ${formatBRL(d.priceCents)}`)
+    .join('\n');
+  return `${lead}\n\nDeseja mais alguma coisa ou alguma *bebida* para acompanhar?\n${list}\n\n(Se não quiser mais nada, responda *não* ou *só isso*.)`;
+}
+
+export function buildAskMoreItemsReply(lead: string): string {
+  return `${lead}\n\nDeseja adicionar mais alguma coisa ao pedido? (Se não, responda *não* ou *só isso* para continuarmos.)`;
 }
 
 export function buildItemAddedLead(

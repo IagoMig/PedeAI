@@ -217,6 +217,24 @@ async function startTenantSocket(tenantId: string): Promise<void> {
         const remoteJid = msg.key.remoteJid || '';
         if (!remoteJid || remoteJid.endsWith('@g.us') || remoteJid === 'status@broadcast') continue;
 
+        // Responder claramente quando o cliente enviar áudio (não ouvimos áudios) + enviar link do app
+        if (msg.message.audioMessage) {
+          const restRow = await db.withSystemTx(async (tx) => {
+            return (
+              await tx.query<{ name: string; slug: string }>(
+                `SELECT name, slug FROM public.restaurants WHERE id = $1 LIMIT 1`,
+                [tenantId]
+              )
+            ).rows[0];
+          });
+          const appBase = (process.env.PUBLIC_APP_URL || 'https://pede-ai-phi.vercel.app').replace(/\/$/, '');
+          const storeLink = restRow?.slug ? `${appBase}/${restRow.slug}` : appBase;
+          await sock.sendMessage(remoteJid, {
+            text: `Não conseguimos ouvir áudios por aqui. Por favor, escreva seu pedido por texto.\n\nSe preferir, você também pode pedir direto pelo nosso cardápio online:\n${storeLink}`,
+          });
+          continue;
+        }
+
         const text =
           msg.message.conversation ||
           msg.message.extendedTextMessage?.text ||
@@ -278,13 +296,14 @@ async function handleCombinedInboundMessage(
   try {
     const out = await db.withSystemTx(async (tx) => {
       const convRes = await tx.query<{ id: string }>(
-        `INSERT INTO public.conversations (tenant_id, customer_phone, customer_name, channel, mode, status)
-         VALUES ($1, $2, $3, 'whatsapp', 'bot', 'open')
+        `INSERT INTO public.conversations (tenant_id, customer_phone, customer_name, channel, mode, status, remote_jid)
+         VALUES ($1, $2, $3, 'whatsapp', 'bot', 'open', $4)
          ON CONFLICT (tenant_id, customer_phone, channel) DO UPDATE
            SET customer_name = COALESCE(NULLIF(EXCLUDED.customer_name, ''), public.conversations.customer_name),
+               remote_jid = COALESCE(EXCLUDED.remote_jid, public.conversations.remote_jid),
                last_message_at = now()
          RETURNING id`,
-        [tenantId, combined.customerPhone, combined.customerName]
+        [tenantId, combined.customerPhone, combined.customerName, remoteJid]
       );
       const conversationId = convRes.rows[0].id;
 
@@ -414,7 +433,7 @@ async function drainOutboundQueues(): Promise<void> {
       const jobs = await db.withSystemTx((tx) => claimPendingOutboundMessages(tx, tenantId, 10));
       for (const job of jobs) {
         try {
-          const jid = phoneToJid(job.recipient_phone);
+          const jid = job.payload.remoteJid || phoneToJid(job.recipient_phone);
           if (job.message_type === 'document' && job.payload.attachmentType === 'pdf_menu') {
             const pdf = await db.withSystemTx((tx) => getOrGenerateMenuPdf(tx, tenantId));
             await entry.socket.sendMessage(jid, {

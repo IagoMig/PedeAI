@@ -18,7 +18,9 @@ import {
   resolveProductFromClause,
 } from './product-resolver.js';
 import {
+  buildAskMoreItemsReply,
   buildDisambiguationQuestion,
+  buildDrinkUpsellReply,
   buildGreetingReply,
   buildItemAddedLead,
   buildOrderStatusMessage,
@@ -172,6 +174,34 @@ export async function runConversationEngine(
       intents: [],
       handoffTriggered: false,
     };
+  }
+
+  // 2.5 Salvar/atualizar cliente automaticamente no CRM (public.customers) e vincular à conversa
+  const cleanPhoneForCrm = input.customerPhone.replace(/\D/g, '');
+  if (cleanPhoneForCrm.length >= 8 && !input.dryRunSimulation) {
+    const custUpsert = await tx.query<{ id: string }>(
+      `INSERT INTO public.customers (tenant_id, name, phone, tags)
+       VALUES ($1, $2, $3, ARRAY['whatsapp'])
+       ON CONFLICT (tenant_id, phone) DO UPDATE
+         SET name = CASE
+               WHEN public.customers.name IS NULL OR public.customers.name = '' OR public.customers.name = public.customers.phone
+                 THEN EXCLUDED.name
+               ELSE public.customers.name
+             END,
+             tags = CASE
+               WHEN NOT ('whatsapp' = ANY(public.customers.tags)) THEN array_append(public.customers.tags, 'whatsapp')
+               ELSE public.customers.tags
+             END,
+             updated_at = now()
+       RETURNING id`,
+      [input.tenantId, (input.customerName || cleanPhoneForCrm).trim(), cleanPhoneForCrm]
+    );
+    if (custUpsert.rows[0]?.id) {
+      await tx.query(
+        `UPDATE public.conversations SET customer_id = $1 WHERE id = $2 AND tenant_id = $3 AND customer_id IS NULL`,
+        [custUpsert.rows[0].id, input.conversationId, input.tenantId]
+      );
+    }
   }
 
   // 3. Carregar conhecimento dinâmico real do restaurante (SEMPRE isolado ao tenantId)
@@ -394,6 +424,9 @@ export async function runConversationEngine(
         [orderCreatedId, session.id]
       );
 
+      // Atualizar preferências do cliente no CRM com seus itens mais pedidos
+      await updateCustomerTopOrderedItems(tx, input.tenantId, input.customerPhone);
+
       cart = createEmptyCart();
       confirmationToken = null;
       memory.fallbackCount = 0;
@@ -551,6 +584,7 @@ export async function runConversationEngine(
 
   // === MUTAÇÕES DE CARRINHO & FLUXO MULTI-INTENÇÃO ===
   let mutatedAnything = false;
+  let addedItemsThisTurn = false;
   const feedbackNotes: string[] = [];
 
   // 1. Resolver clarificação pendente (ex: "o duplo", "o tradicional", "o de bacon")
@@ -586,6 +620,7 @@ export async function runConversationEngine(
       memory.pendingClarification = null;
       memory.fallbackCount = 0;
       mutatedAnything = true;
+      addedItemsThisTurn = true;
       feedbackNotes.push(`${buildItemAddedLead(knowledge, memory)} Adicionei *${narrowed.product.name}*.`);
     } else if (narrowed.status === 'ambiguous') {
       replies.push(buildDisambiguationQuestion(narrowed.candidates, knowledge));
@@ -724,6 +759,7 @@ export async function runConversationEngine(
         });
         confirmationToken = null;
         mutatedAnything = true;
+        addedItemsThisTurn = true;
         memory.fallbackCount = 0;
 
         const details: string[] = [];
@@ -829,6 +865,7 @@ export async function runConversationEngine(
         cart.awaitingConfirmation = false;
         confirmationToken = null;
         mutatedAnything = true;
+        addedItemsThisTurn = true;
         memory.fallbackCount = 0;
         feedbackNotes.push(`Atualizei *${lastItem.productName}* com: ${updates.join(' e ')}.`);
       }
@@ -962,6 +999,38 @@ export async function runConversationEngine(
       'Você lembra o nome do prato ou algum ingrediente dele? Posso te ajudar a encontrar ou te enviar o cardápio completo!';
     replies.push(fallback);
     return finishTurn();
+  }
+
+  // Tem itens no carrinho -> se acabou de adicionar item (sem informar entrega/pagamento na mesma mensagem),
+  // oferecer bebida (se ainda não pediu bebida) ou perguntar se deseja mais alguma coisa!
+  if (
+    addedItemsThisTurn &&
+    !cls.fulfillmentType &&
+    !cls.paymentMethod &&
+    !cls.address &&
+    !cls.matchedZone &&
+    !cart.fulfillmentType &&
+    knowledge.settings.suggestUpsell
+  ) {
+    const drinkProducts = findAvailableDrinks(knowledge);
+    const hasDrinkInCart = cart.items.some((it) =>
+      drinkProducts.some((d) => d.id === it.productId)
+    );
+    const lead = feedbackNotes.join(' ') || buildItemAddedLead(knowledge, memory);
+
+    if (!hasDrinkInCart && drinkProducts.length > 0 && !memory.upsellAskedDrink) {
+      memory.upsellAskedDrink = true;
+      state = 'BUILDING_CART';
+      replies.push(buildDrinkUpsellReply(lead, drinkProducts));
+      return finishTurn();
+    }
+
+    if (!memory.upsellAskedSide) {
+      memory.upsellAskedSide = true;
+      state = 'BUILDING_CART';
+      replies.push(buildAskMoreItemsReply(lead));
+      return finishTurn();
+    }
   }
 
   // Tem itens no carrinho -> verificar se falta modalidade (entrega vs retirada)
@@ -1110,6 +1179,54 @@ export async function runConversationEngine(
       simulatedOrderSummary,
     };
   }
+}
+
+function findAvailableDrinks(knowledge: RestaurantKnowledge): ProductRecord[] {
+  const drinkKeyword = /\b(bebida|bebidas|drink|drinks|refrigerante|refri|suco|sucos|agua|cerveja|coca|guarana|fanta|sprite|pepsi|milkshake|shake|cha|chopp|vinho)\b/i;
+  return knowledge.activeProducts.filter(
+    (p) =>
+      (p.categoryName && drinkKeyword.test(normalizeText(p.categoryName))) ||
+      drinkKeyword.test(normalizeText(p.name))
+  );
+}
+
+async function updateCustomerTopOrderedItems(
+  tx: DbClient,
+  tenantId: string,
+  customerPhone: string
+): Promise<void> {
+  const cleanPhone = customerPhone.replace(/\D/g, '');
+  if (cleanPhone.length < 8) return;
+  const custRes = await tx.query<{ id: string }>(
+    `SELECT id FROM public.customers WHERE tenant_id = $1 AND phone = $2 LIMIT 1`,
+    [tenantId, cleanPhone]
+  );
+  const customerId = custRes.rows[0]?.id;
+  if (!customerId) return;
+
+  const topRes = await tx.query<{ product_name: string; total_qty: string }>(
+    `SELECT oi.product_name, SUM(oi.quantity)::text AS total_qty
+       FROM public.order_items oi
+       JOIN public.orders o ON o.id = oi.order_id
+      WHERE o.tenant_id = $1 AND o.customer_id = $2 AND o.status <> 'cancelled'
+      GROUP BY oi.product_name
+      ORDER BY SUM(oi.quantity) DESC
+      LIMIT 5`,
+    [tenantId, customerId]
+  );
+  if (topRes.rows.length === 0) return;
+
+  const summary = `Mais pedidos: ${topRes.rows
+    .map((r) => `${r.product_name} (${r.total_qty}x)`)
+    .join(', ')}`;
+
+  await tx.query(
+    `UPDATE public.customers
+        SET preferences = $1,
+            updated_at = now()
+      WHERE id = $2 AND tenant_id = $3`,
+    [summary, customerId, tenantId]
+  );
 }
 
 function findCartItemIndex(cart: DraftCart, textNorm: string): number {
