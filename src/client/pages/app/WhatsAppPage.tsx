@@ -537,7 +537,7 @@ export function WhatsAppPage() {
             </div>
           )}
 
-          <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6 text-sm">
+          <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-[#6B6B6B]">Cardápio Dinâmico</p>
               <p className="mt-1 text-[#252525]">
@@ -548,12 +548,6 @@ export function WhatsAppPage() {
               <p className="text-xs font-bold uppercase tracking-wider text-[#6B6B6B]">Regiões de Entrega</p>
               <p className="mt-1 text-[#252525]">
                 <strong>{status?.restaurantSummary?.deliveryZonesCount ?? 0}</strong> bairros configurados com taxa real.
-              </p>
-            </div>
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#6B6B6B]">Arquitetura de Sessão</p>
-              <p className="mt-1 text-xs text-[#6B6B6B]">
-                Sessão isolada por restaurante no PostgreSQL. A integração WhatsApp Web (Baileys) requer worker persistente e pode sofrer limitações dos termos do WhatsApp; preparada para migração futura para a API Oficial.
               </p>
             </div>
           </div>

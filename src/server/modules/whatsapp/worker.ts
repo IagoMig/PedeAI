@@ -41,6 +41,10 @@ interface TenantSocketEntry {
 const activeSockets = new Map<string, TenantSocketEntry>();
 const debouncer = new MessageDebouncer();
 const baileysLogger = pino({ level: process.env.BAILEYS_LOG_LEVEL || 'silent' });
+const debounceCache = new Map<string, { value: number; expiresAt: number }>();
+let isSyncingSessions = false;
+let isDrainingQueues = false;
+let lastHeartbeatAt = 0;
 
 function phoneToJid(phone: string): string {
   const digits = phone.replace(/\D/g, '');
@@ -224,14 +228,21 @@ async function startTenantSocket(tenantId: string): Promise<void> {
         const pushName = msg.pushName || phone;
         const externalId = msg.key.id || `${phone}:${Date.now()}`;
 
-        // Buscar janela de debounce configurada pelo restaurante
-        const debounceMs = await db.withSystemTx(async (tx) => {
-          const r = await tx.query<{ debounce_window_ms: number }>(
-            `SELECT debounce_window_ms FROM public.chatbot_settings WHERE tenant_id = $1 LIMIT 1`,
-            [tenantId]
-          );
-          return r.rows[0]?.debounce_window_ms ?? 2500;
-        });
+        // Usar janela de debounce em cache (30s) para resposta imediata sem round-trip extra ao banco
+        const cachedDebounce = debounceCache.get(tenantId);
+        let debounceMs = 700;
+        if (cachedDebounce && cachedDebounce.expiresAt > Date.now()) {
+          debounceMs = cachedDebounce.value;
+        } else {
+          debounceMs = await db.withSystemTx(async (tx) => {
+            const r = await tx.query<{ debounce_window_ms: number }>(
+              `SELECT debounce_window_ms FROM public.chatbot_settings WHERE tenant_id = $1 LIMIT 1`,
+              [tenantId]
+            );
+            return r.rows[0]?.debounce_window_ms ?? 700;
+          });
+          debounceCache.set(tenantId, { value: debounceMs, expiresAt: Date.now() + 30_000 });
+        }
 
         debouncer.enqueue(
           {
@@ -355,70 +366,86 @@ async function stopTenantSocket(tenantId: string): Promise<void> {
 }
 
 async function syncDesiredTenantSessions(): Promise<void> {
-  const rows = await db.withSystemTx(async (tx) => {
-    return (
-      await tx.query<{ tenant_id: string; desired_state: string; provider: string }>(
-        `SELECT tenant_id, desired_state, provider
-           FROM public.whatsapp_channels
-          WHERE provider = 'baileys'`
-      )
-    ).rows;
-  });
+  if (isSyncingSessions) return;
+  isSyncingSessions = true;
+  try {
+    const rows = await db.withSystemTx(async (tx) => {
+      return (
+        await tx.query<{ tenant_id: string; desired_state: string; provider: string }>(
+          `SELECT tenant_id, desired_state, provider
+             FROM public.whatsapp_channels
+            WHERE provider = 'baileys'`
+        )
+      ).rows;
+    });
 
-  const desiredConnected = new Set<string>();
-  for (const r of rows) {
-    if (r.desired_state === 'connected') {
-      desiredConnected.add(r.tenant_id);
-      if (!activeSockets.has(r.tenant_id)) {
-        void startTenantSocket(r.tenant_id);
+    const desiredConnected = new Set<string>();
+    for (const r of rows) {
+      if (r.desired_state === 'connected') {
+        desiredConnected.add(r.tenant_id);
+        if (!activeSockets.has(r.tenant_id)) {
+          void startTenantSocket(r.tenant_id);
+        }
+      } else if (activeSockets.has(r.tenant_id)) {
+        await stopTenantSocket(r.tenant_id);
       }
-    } else if (activeSockets.has(r.tenant_id)) {
-      await stopTenantSocket(r.tenant_id);
     }
-  }
 
-  for (const tenantId of activeSockets.keys()) {
-    if (!desiredConnected.has(tenantId)) {
-      await stopTenantSocket(tenantId);
+    for (const tenantId of activeSockets.keys()) {
+      if (!desiredConnected.has(tenantId)) {
+        await stopTenantSocket(tenantId);
+      }
     }
+  } finally {
+    isSyncingSessions = false;
   }
 }
 
 async function drainOutboundQueues(): Promise<void> {
-  for (const [tenantId, entry] of activeSockets.entries()) {
-    if (!entry.connected || !entry.socket) continue;
+  if (isDrainingQueues) return;
+  isDrainingQueues = true;
+  try {
+    const shouldHeartbeat = Date.now() - lastHeartbeatAt >= 20_000;
+    if (shouldHeartbeat) lastHeartbeatAt = Date.now();
 
-    const jobs = await db.withSystemTx((tx) => claimPendingOutboundMessages(tx, tenantId, 10));
-    for (const job of jobs) {
-      try {
-        const jid = phoneToJid(job.recipient_phone);
-        if (job.message_type === 'document' && job.payload.attachmentType === 'pdf_menu') {
-          const pdf = await db.withSystemTx((tx) => getOrGenerateMenuPdf(tx, tenantId));
-          await entry.socket.sendMessage(jid, {
-            document: pdf.buffer,
-            mimetype: 'application/pdf',
-            fileName: pdf.filename,
-            caption: job.payload.caption,
-          });
-        } else if (job.payload.text) {
-          await entry.socket.sendMessage(jid, { text: job.payload.text });
+    for (const [tenantId, entry] of activeSockets.entries()) {
+      if (!entry.connected || !entry.socket) continue;
+
+      const jobs = await db.withSystemTx((tx) => claimPendingOutboundMessages(tx, tenantId, 10));
+      for (const job of jobs) {
+        try {
+          const jid = phoneToJid(job.recipient_phone);
+          if (job.message_type === 'document' && job.payload.attachmentType === 'pdf_menu') {
+            const pdf = await db.withSystemTx((tx) => getOrGenerateMenuPdf(tx, tenantId));
+            await entry.socket.sendMessage(jid, {
+              document: pdf.buffer,
+              mimetype: 'application/pdf',
+              fileName: pdf.filename,
+              caption: job.payload.caption,
+            });
+          } else if (job.payload.text) {
+            await entry.socket.sendMessage(jid, { text: job.payload.text });
+          }
+          await db.withSystemTx((tx) => markQueueItemSent(tx, job.id));
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          await db.withSystemTx((tx) =>
+            markQueueItemFailed(tx, job.id, job.attempts, job.max_attempts, msg)
+          );
         }
-        await db.withSystemTx((tx) => markQueueItemSent(tx, job.id));
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        await db.withSystemTx((tx) =>
-          markQueueItemFailed(tx, job.id, job.attempts, job.max_attempts, msg)
-        );
+      }
+
+      if (shouldHeartbeat) {
+        await db.withSystemTx(async (tx) => {
+          await tx.query(
+            `UPDATE public.whatsapp_channels SET worker_heartbeat_at = now() WHERE tenant_id = $1`,
+            [tenantId]
+          );
+        });
       }
     }
-
-    // Atualizar heartbeat do worker
-    await db.withSystemTx(async (tx) => {
-      await tx.query(
-        `UPDATE public.whatsapp_channels SET worker_heartbeat_at = now() WHERE tenant_id = $1`,
-        [tenantId]
-      );
-    });
+  } finally {
+    isDrainingQueues = false;
   }
 }
 
