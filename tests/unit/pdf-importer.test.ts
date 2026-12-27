@@ -53,4 +53,66 @@ Suco Natural P R$ 9,00 | G R$ 14,00
     expect(suco?.variants?.[0].priceCents).toBe(900);
     expect(suco?.variants?.[1].priceCents).toBe(1400);
   });
+
+  it('reconhece perfeitamente cardápio de lanchonete com 6 categorias e descrições em CAIXA ALTA com vírgulas', () => {
+    const lanchoneteText = `
+HAMBÚRGUER PADRÃO
+X-Bacon 15,90
+HAMBÚRGUER, PRESUNTO, MUÇARELA E BACON
+X-Salada 16,90
+ALFACE, TOMATE, HAMBÚRGUER, PRESUNTO, MUÇARELA E BACON
+X-Tudo 17,90
+HAMBÚRGUER, PRESUNTO, MUÇARELA, SALADA, SALSICHA E OVO
+X- Completo 24,90
+2 HAMBÚRGUERES, PRESUNTO, MUÇARELA, SALADA, SALSICHA E OVO
+HAMBÚRGUER ARTESANAL 150GR
+X-Bacon 22,90
+HAMBÚRGUER,PRESUNTO,MUÇARELA E BACON
+X-Salada 20,90
+ALFACE, TOMATE, HAMBÚRGUER, PRESUNTO, MUÇARELA E BACON
+LANCHES COM FILÉ
+Filé bacon 17,90
+FILÉ, BACON, MUÇARELA E SALADA
+Filé Completo 28,90
+DOBRO DE FILÉ, PRESUNTO, MUÇARELA, SALADA, SALSICHA, OVO E MILHO
+LANCHES COM FRANGO
+Frango bacon 15,90
+FRANGO, BACON, MUÇARELA E SALADA
+LANCHES COM LOMBO
+Lombo bacon 15,90
+LOMBO, BACON, MUÇARELA E SALADA
+ACOMPANHAMENTOS E BEBIDAS
+Batata frita pequena 8,90
+Refrigerante lata 3,90
+Molho da casa 1,90
+    `;
+
+    const res = parseMenuText(lanchoneteText);
+    expect(res.categories.map((c) => c.name)).toEqual([
+      'Hambúrguer Padrão',
+      'Hambúrguer Artesanal 150gr',
+      'Lanches Com Filé',
+      'Lanches Com Frango',
+      'Lanches Com Lombo',
+      'Acompanhamentos E Bebidas',
+    ]);
+    expect(res.items).toHaveLength(13);
+    expect(res.items[0].categoryName).toBe('Hambúrguer Padrão');
+    expect(res.items[0].name).toBe('X-Bacon');
+    expect(res.items[0].priceCents).toBe(1590);
+    expect(res.items[0].description).toBe('Hambúrguer, presunto, muçarela e bacon');
+
+    const artesanal = res.items.find(
+      (i) => i.categoryName === 'Hambúrguer Artesanal 150gr' && i.name === 'X-Bacon'
+    );
+    expect(artesanal?.priceCents).toBe(2290);
+
+    const fileCompleto = res.items.find((i) => i.name === 'Filé Completo');
+    expect(fileCompleto?.categoryName).toBe('Lanches Com Filé');
+    expect(fileCompleto?.description).toMatch(/Dobro de filé/i);
+
+    const refri = res.items.find((i) => i.name === 'Refrigerante lata');
+    expect(refri?.categoryName).toBe('Acompanhamentos E Bebidas');
+    expect(refri?.priceCents).toBe(390);
+  });
 });
