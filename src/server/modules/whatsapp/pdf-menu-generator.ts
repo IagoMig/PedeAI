@@ -239,13 +239,39 @@ export async function getOrGenerateMenuPdf(
     throw new Error('Restaurante não encontrado para geração do cardápio em PDF.');
   }
 
+  const filename = `cardapio-${knowledge.slug}.pdf`;
+
+  // Prioridade 1: se o restaurante importou um PDF oficial de cardápio no sistema, enviar EXATAMENTE esse PDF!
+  const importedPdf = (
+    await tx.query<{ id: string; original_name: string; data_base64: string }>(
+      `SELECT fa.id, fa.original_name, fa.data_base64
+         FROM public.import_jobs ij
+         JOIN public.file_assets fa ON fa.id = ij.file_asset_id
+        WHERE ij.tenant_id = $1
+          AND fa.mime_type = 'application/pdf'
+          AND fa.data_base64 IS NOT NULL
+        ORDER BY ij.created_at DESC
+        LIMIT 1`,
+      [tenantId]
+    )
+  ).rows[0];
+
+  if (importedPdf?.data_base64) {
+    return {
+      buffer: Buffer.from(importedPdf.data_base64, 'base64'),
+      filename: importedPdf.original_name || filename,
+      filePath: `db://file_assets/${importedPdf.id}`,
+      hash: importedPdf.id,
+      regenerated: false,
+    };
+  }
+
   const uploadBase = path.resolve(
     process.env.UPLOAD_DIR || (process.env.VERCEL ? '/tmp/pedeai-uploads' : './data/uploads')
   );
   const menuDir = path.join(uploadBase, 'menus', tenantId);
   fs.mkdirSync(menuDir, { recursive: true });
 
-  const filename = `cardapio-${knowledge.slug}.pdf`;
   const targetPath = path.join(menuDir, `cardapio-${knowledge.menuHash}.pdf`);
 
   // Verificar cache válido pelo hash do cardápio

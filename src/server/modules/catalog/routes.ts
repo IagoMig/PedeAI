@@ -396,11 +396,30 @@ catalogRouter.post(
       }
 
       const job = await db.withTenantTx({ userId, tenantId }, async (tx) => {
+        let fileAssetId: string | null = null;
+        if (req.file) {
+          const pdfBase64 = req.file.buffer.toString('base64');
+          const assetRes = await tx.query<{ id: string }>(
+            `INSERT INTO public.file_assets (tenant_id, bucket, storage_path, original_name, mime_type, size_bytes, uploaded_by, data_base64)
+             VALUES ($1, 'menu-pdf', $2, $3, 'application/pdf', $4, $5, $6)
+             RETURNING id`,
+            [
+              tenantId,
+              `/menu-pdfs/${tenantId}/${Date.now()}-${filename}`,
+              filename,
+              req.file.size,
+              userId,
+              pdfBase64,
+            ]
+          );
+          fileAssetId = assetRes.rows[0]?.id ?? null;
+        }
+
         const r = await tx.query(
-          `INSERT INTO public.import_jobs (tenant_id, source_filename, provider_mode, raw_text_preview, extracted_payload, status, created_by)
-           VALUES ($1,$2,$3,$4,$5,'awaiting_review',$6)
+          `INSERT INTO public.import_jobs (tenant_id, file_asset_id, source_filename, provider_mode, raw_text_preview, extracted_payload, status, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,'awaiting_review',$7)
            RETURNING *`,
-          [tenantId, filename, extracted.providerMode, extracted.rawTextPreview, JSON.stringify(extracted), userId]
+          [tenantId, fileAssetId, filename, extracted.providerMode, extracted.rawTextPreview, JSON.stringify(extracted), userId]
         );
         return r.rows[0];
       });
