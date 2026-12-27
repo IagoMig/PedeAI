@@ -14,7 +14,9 @@ import { getSystemAdapterCatalog, lookupNeighborhoodsByCity } from '../../integr
 
 export const restaurantsRouter = Router();
 
-const uploadDir = path.resolve(process.env.UPLOAD_DIR || './data/uploads');
+const uploadDir = path.resolve(
+  process.env.UPLOAD_DIR || (process.env.VERCEL ? '/tmp/pedeai-uploads' : './data/uploads')
+);
 fs.mkdirSync(uploadDir, { recursive: true });
 
 const mediaUpload = multer({

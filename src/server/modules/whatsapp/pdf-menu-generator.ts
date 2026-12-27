@@ -50,7 +50,7 @@ function renderMenuPdfBuffer(knowledge: RestaurantKnowledge): Promise<Buffer> {
     // Tentar carregar logo local do restaurante se existir
     if (knowledge.logoUrl && knowledge.logoUrl.startsWith('/uploads/')) {
       const localLogo = path.resolve(
-        process.env.UPLOAD_DIR || './data/uploads',
+        process.env.UPLOAD_DIR || (process.env.VERCEL ? '/tmp/pedeai-uploads' : './data/uploads'),
         knowledge.logoUrl.replace(/^\/uploads\//, '')
       );
       if (fs.existsSync(localLogo)) {
