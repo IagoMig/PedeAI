@@ -58,7 +58,10 @@ export class PedeAiDatabase {
       logger.info('Connected to external PostgreSQL database');
     } else {
       this.mode = 'pglite';
-      const dataDir = this.opts.pgliteDataDir ?? process.env.PGLITE_DATA_DIR ?? './data/pgdata';
+      const dataDir =
+        this.opts.pgliteDataDir ??
+        process.env.PGLITE_DATA_DIR ??
+        (process.env.VERCEL ? '/tmp/pedeai-pgdata' : './data/pgdata');
       if (dataDir === 'memory://') {
         this.pglite = new PGlite();
       } else {

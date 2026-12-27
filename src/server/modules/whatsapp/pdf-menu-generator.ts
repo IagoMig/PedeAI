@@ -239,7 +239,9 @@ export async function getOrGenerateMenuPdf(
     throw new Error('Restaurante não encontrado para geração do cardápio em PDF.');
   }
 
-  const uploadBase = path.resolve(process.env.UPLOAD_DIR || './data/uploads');
+  const uploadBase = path.resolve(
+    process.env.UPLOAD_DIR || (process.env.VERCEL ? '/tmp/pedeai-uploads' : './data/uploads')
+  );
   const menuDir = path.join(uploadBase, 'menus', tenantId);
   fs.mkdirSync(menuDir, { recursive: true });
 

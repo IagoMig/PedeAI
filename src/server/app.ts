@@ -77,7 +77,9 @@ export function createApp() {
   });
 
   // Uploads estáticos isolados por tenant e ativos públicos de mídia
-  const uploadDir = path.resolve(process.env.UPLOAD_DIR || './data/uploads');
+  const uploadDir = path.resolve(
+    process.env.UPLOAD_DIR || (process.env.VERCEL ? '/tmp/pedeai-uploads' : './data/uploads')
+  );
   fs.mkdirSync(uploadDir, { recursive: true });
   app.use('/uploads', express.static(uploadDir));
 
