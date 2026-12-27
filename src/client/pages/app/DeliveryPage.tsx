@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatBRL, parseBRLToCents } from '../../../shared/utils';
 import { Badge, Button, Field, Input, Modal, PageHeader, Select, Tabs, useToast } from '../../design-system';
@@ -65,7 +65,12 @@ export function DeliveryPage() {
       .catch(() => undefined);
   }, []);
 
-  async function pullNeighborhoodsForCity(city: string, uf: string, silentIfZero = false) {
+  async function pullNeighborhoodsForCity(
+    city: string,
+    uf: string,
+    silentIfZero = false,
+    replaceExisting = false
+  ) {
     const cleanCity = city.trim();
     if (cleanCity.length < 3) return;
     setAutoLoadingCity(true);
@@ -76,18 +81,21 @@ export function DeliveryPage() {
           method: 'POST',
           json: {
             municipality: cleanCity,
-            state: uf.trim().toUpperCase() || 'SP',
+            state: uf.trim().toUpperCase() || undefined,
             defaultFeeCents: parseBRLToCents(defaultFee),
             defaultMinOrderCents: 2500,
+            replaceExisting,
           },
         }
       );
-      lastImportedCityRef.current = `${cleanCity.toLowerCase()}:${(uf || 'SP').toUpperCase()}`;
+      lastImportedCityRef.current = `${cleanCity.toLowerCase()}:${(uf || '').toUpperCase()}`;
       setZoneForm((f) => ({ ...f, municipality: cleanCity, state: (uf || 'SP').toUpperCase() }));
       if (res.added > 0) {
-        toast(`${res.added} bairros de ${cleanCity} carregados automaticamente!`, 'success');
+        toast(`${res.added} bairros reais de ${cleanCity} carregados!`, 'success');
+      } else if (res.totalFound === 0 && !silentIfZero) {
+        toast(`Não encontramos bairros cadastrados para "${cleanCity}". Confira a grafia e a UF.`, 'info');
       } else if (!silentIfZero) {
-        toast(`Todos os ${res.totalFound} bairros de ${cleanCity} já estão na lista.`, 'info');
+        toast(`Todos os ${res.totalFound} bairros reais de ${cleanCity} já estão na lista.`, 'info');
       }
       load();
     } catch (err: any) {
@@ -95,6 +103,12 @@ export function DeliveryPage() {
     } finally {
       setAutoLoadingCity(false);
     }
+  }
+
+  async function deleteZone(z: any) {
+    await apiFetch(`/api/v1/tenant/delivery/zones/${z.id}`, { method: 'DELETE' });
+    toast(`Bairro "${z.neighborhood}" removido.`, 'info');
+    load();
   }
 
   // Assim que o dono digita uma cidade diferente, puxa todos os bairros automaticamente!
@@ -222,15 +236,14 @@ export function DeliveryPage() {
                 />
               </Field>
             </div>
-            <div className="sm:col-span-3">
+            <div className="sm:col-span-3 flex gap-2">
               <Button
                 type="button"
-                variant="secondary"
-                className="w-full"
+                className="flex-1"
                 disabled={autoLoadingCity || cityInput.trim().length < 2}
-                onClick={() => pullNeighborhoodsForCity(cityInput, stateInput, false)}
+                onClick={() => pullNeighborhoodsForCity(cityInput, stateInput, false, zones.length > 0)}
               >
-                {autoLoadingCity ? 'Buscando bairros...' : 'Carregar bairros'}
+                {autoLoadingCity ? 'Buscando...' : 'Carregar bairros'}
               </Button>
             </div>
           </div>
@@ -282,10 +295,18 @@ export function DeliveryPage() {
                           {z.is_active ? 'Ativo' : 'Pausado'}
                         </Badge>
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
                         <Button variant="secondary" size="sm" onClick={() => toggleZone(z)}>
                           {z.is_active ? 'Pausar' : 'Ativar'}
                         </Button>
+                        <button
+                          type="button"
+                          onClick={() => deleteZone(z)}
+                          className="inline-flex items-center justify-center p-1.5 rounded-lg text-[#6B6B6B] hover:text-[#9B2226] cursor-pointer align-middle"
+                          title="Excluir bairro"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
                       </td>
                     </tr>
                   ))

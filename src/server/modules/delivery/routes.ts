@@ -50,6 +50,7 @@ deliveryRouter.post('/delivery/zones/import', requirePermission('settings.manage
         defaultFeeCents: z.number().int().min(0).default(700),
         defaultMinOrderCents: z.number().int().min(0).default(2500),
         defaultEstimatedMinutes: z.number().int().min(10).max(180).default(40),
+        replaceExisting: z.boolean().default(false),
       })
       .parse(req.body);
     const lookup = await lookupNeighborhoodsByCity(body.municipality, body.state);
@@ -57,6 +58,9 @@ deliveryRouter.post('/delivery/zones/import', requirePermission('settings.manage
     const userId = req.auth!.userId;
 
     const imported = await db.withTenantTx({ userId, tenantId }, async (tx) => {
+      if (body.replaceExisting && lookup.neighborhoods.length > 0) {
+        await tx.query('DELETE FROM public.delivery_zones WHERE tenant_id = $1', [tenantId]);
+      }
       let added = 0;
       for (const n of lookup.neighborhoods) {
         const r = await tx.query(
@@ -149,6 +153,22 @@ deliveryRouter.patch('/delivery/zones/:id', requirePermission('settings.manage')
       ).rows[0];
     });
     res.json({ zone });
+  } catch (err) {
+    next(err);
+  }
+});
+
+deliveryRouter.delete('/delivery/zones/:id', requirePermission('settings.manage'), async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.activeTenantId!;
+    const userId = req.auth!.userId;
+    await db.withTenantTx({ userId, tenantId }, async (tx) => {
+      await tx.query('DELETE FROM public.delivery_zones WHERE id = $1 AND tenant_id = $2', [
+        req.params.id,
+        tenantId,
+      ]);
+    });
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }

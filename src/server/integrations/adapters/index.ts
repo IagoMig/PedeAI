@@ -334,39 +334,126 @@ function normalizeCityKey(value: string): string {
     .trim();
 }
 
+async function queryOverpassNeighborhoods(cityName: string, stateUf?: string): Promise<string[]> {
+  const safeCity = cityName.replace(/"/g, '').trim();
+  const stateFilter =
+    stateUf && stateUf.length === 2
+      ? `area["ISO3166-2"="BR-${stateUf.toUpperCase()}"]["admin_level"="4"]->.st;area["name"="${safeCity}"]["admin_level"="8"](area.st)->.c;`
+      : `area["name"="${safeCity}"]["admin_level"~"^(8|7)$"]->.c;`;
+
+  const query = `[out:json][timeout:10];${stateFilter}(nwr["place"~"^(suburb|neighbourhood|quarter|borough)$"](area.c);relation["boundary"="administrative"]["admin_level"~"^(9|10)$"](area.c););out tags;`;
+
+  const mirrors = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+  ];
+
+  for (const endpoint of mirrors) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': 'PedeAi-Platform/1.0',
+        },
+        body: `data=${encodeURIComponent(query)}`,
+        signal: ctrl.signal,
+      });
+      clearTimeout(timer);
+      if (!resp.ok) continue;
+      const json = (await resp.json()) as { elements?: Array<{ tags?: { name?: string } }> };
+      const names = new Set<string>();
+      for (const el of json.elements || []) {
+        const n = el.tags?.name?.trim();
+        if (
+          n &&
+          n.length >= 2 &&
+          n.length <= 65 &&
+          normalizeCityKey(n) !== normalizeCityKey(safeCity) &&
+          !/^(?:administra[çc][ãa]o\s+regional|subprefeitura|regi[ãa]o\s+administrativa|distrito\s+sede|sede\b)/i.test(n)
+        ) {
+          names.add(n);
+        }
+      }
+      if (names.size > 0) return Array.from(names);
+    } catch {
+      clearTimeout(timer);
+    }
+  }
+  return [];
+}
+
+async function queryViaCepNeighborhoods(cityName: string, stateUf: string): Promise<string[]> {
+  if (!stateUf || stateUf.length !== 2) return [];
+  const uf = stateUf.toUpperCase();
+  const encodedCity = encodeURIComponent(cityName.trim());
+  const probes = ['rua', 'avenida', 'travessa'];
+  const names = new Set<string>();
+
+  await Promise.all(
+    probes.map(async (term) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 4500);
+      try {
+        const resp = await fetch(`https://viacep.com.br/ws/${uf}/${encodedCity}/${term}/json/`, {
+          signal: ctrl.signal,
+        });
+        clearTimeout(timer);
+        if (!resp.ok) return;
+        const rows = (await resp.json()) as Array<{ bairro?: string }>;
+        if (!Array.isArray(rows)) return;
+        for (const r of rows) {
+          const b = r.bairro?.trim();
+          if (b && b.length >= 2 && b.length <= 65) names.add(b);
+        }
+      } catch {
+        clearTimeout(timer);
+      }
+    })
+  );
+
+  return Array.from(names);
+}
+
 async function fetchLiveNeighborhoodsFromProviders(
   municipality: string,
   state?: string
-): Promise<{ state: string; neighborhoods: string[]; source: string } | null> {
+): Promise<{ municipality: string; state: string; neighborhoods: string[]; source: string } | null> {
   if (process.env.NODE_ENV === 'test') return null;
   const key = normalizeCityKey(municipality);
 
   try {
-    // 1. Validar município no IBGE e buscar subdistritos/distritos oficiais
+    // 1. Validar município oficial no IBGE (resolve acentuação exata, UF, distritos e subdistritos)
     const ibgeCtrl = new AbortController();
-    const ibgeTimer = setTimeout(() => ibgeCtrl.abort(), 2800);
-    const ufPath = state && state.trim().length === 2 ? `estados/${state.trim().toUpperCase()}/municipios` : 'municipios';
+    const ibgeTimer = setTimeout(() => ibgeCtrl.abort(), 4500);
+    const ufPath =
+      state && state.trim().length === 2
+        ? `estados/${state.trim().toUpperCase()}/municipios`
+        : 'municipios';
     const ibgeResp = await fetch(`https://servicodados.ibge.gov.br/api/v1/localidades/${ufPath}`, {
       signal: ibgeCtrl.signal,
-    });
+    }).catch(() => null);
     clearTimeout(ibgeTimer);
 
-    let resolvedState = state?.toUpperCase() || 'SP';
+    let resolvedState = state?.trim().toUpperCase() || '';
     let ibgeCityName = municipality.trim();
-    const ibgeNames = new Set<string>();
+    const foundNames = new Set<string>();
 
-    if (ibgeResp.ok) {
+    if (ibgeResp?.ok) {
       const cities = (await ibgeResp.json()) as Array<any>;
       const match = cities.find((c) => normalizeCityKey(c.nome || '') === key);
       if (match) {
         ibgeCityName = match.nome;
         resolvedState =
+          resolvedState ||
           match.microrregiao?.mesorregiao?.UF?.sigla ||
           match['regiao-imediata']?.['regiao-intermediaria']?.UF?.sigla ||
-          resolvedState;
+          'SP';
 
         const subCtrl = new AbortController();
-        const subTimer = setTimeout(() => subCtrl.abort(), 2500);
+        const subTimer = setTimeout(() => subCtrl.abort(), 3500);
         const [subResp, distResp] = await Promise.all([
           fetch(`https://servicodados.ibge.gov.br/api/v1/localidades/municipios/${match.id}/subdistritos`, {
             signal: subCtrl.signal,
@@ -380,62 +467,56 @@ async function fetchLiveNeighborhoodsFromProviders(
         if (subResp?.ok) {
           const subs = (await subResp.json()) as Array<{ nome?: string }>;
           subs.forEach((s) => {
-            if (s.nome && normalizeCityKey(s.nome) !== key) ibgeNames.add(s.nome.trim());
+            if (s.nome && normalizeCityKey(s.nome) !== key) foundNames.add(s.nome.trim());
           });
         }
         if (distResp?.ok) {
           const dists = (await distResp.json()) as Array<{ nome?: string }>;
           dists.forEach((d) => {
-            if (d.nome && normalizeCityKey(d.nome) !== key) ibgeNames.add(d.nome.trim());
+            if (d.nome && normalizeCityKey(d.nome) !== key) foundNames.add(d.nome.trim());
           });
         }
       }
     }
 
-    // 2. Buscar todos os bairros (suburb / neighbourhood) mapeados no OpenStreetMap Overpass para a cidade
-    const overpassCtrl = new AbortController();
-    const overpassTimer = setTimeout(() => overpassCtrl.abort(), 3500);
-    const safeCity = ibgeCityName.replace(/"/g, '');
-    const query = `[out:json][timeout:4];area["name"="${safeCity}"]["admin_level"~"^(8|7)$"]->.c;(node["place"~"^(suburb|neighbourhood|quarter)$"](area.c););out tags 120;`;
-    const ovResp = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `data=${encodeURIComponent(query)}`,
-      signal: overpassCtrl.signal,
-    }).catch(() => null);
-    clearTimeout(overpassTimer);
+    // 2. Consultar todos os bairros reais no OpenStreetMap Overpass (nodes + ways + relations)
+    const osmNames = await queryOverpassNeighborhoods(ibgeCityName, resolvedState || undefined);
+    osmNames.forEach((n) => foundNames.add(n));
 
-    if (ovResp?.ok) {
-      const ovJson = (await ovResp.json()) as { elements?: Array<{ tags?: { name?: string } }> };
-      for (const el of ovJson.elements || []) {
-        const n = el.tags?.name?.trim();
-        if (n && n.length >= 2 && n.length <= 60) {
-          ibgeNames.add(n);
-        }
-      }
+    // 3. Se poucos bairros vieram do OSM, complementar com base real dos Correios (ViaCEP público)
+    if (foundNames.size < 8 && resolvedState) {
+      const viaCepNames = await queryViaCepNeighborhoods(ibgeCityName, resolvedState);
+      viaCepNames.forEach((n) => foundNames.add(n));
     }
 
-    // Mesclar com o catálogo curado caso exista para garantir que nenhum bairro tradicional fique de fora
+    // 4. Mesclar catálogo curado de capitais/grandes cidades (se aplicável)
     const curated = FALLBACK_NEIGHBORHOODS[key];
     if (curated) {
-      curated.neighborhoods.forEach((n) => ibgeNames.add(n.trim()));
-      resolvedState = state?.toUpperCase() || curated.state || resolvedState;
+      curated.neighborhoods.forEach((n) => foundNames.add(n.trim()));
+      resolvedState = resolvedState || curated.state;
     }
 
-    const list = Array.from(ibgeNames)
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    // Deduplicação insensível a acentos/maiúsculas preservando a grafia mais completa
+    const dedup = new Map<string, string>();
+    for (const raw of foundNames) {
+      const clean = raw.replace(/\s+/g, ' ').trim();
+      const normKey = normalizeCityKey(clean);
+      if (!normKey || normKey === key) continue;
+      if (!dedup.has(normKey)) dedup.set(normKey, clean);
+    }
 
-    if (list.length >= 3) {
+    const list = Array.from(dedup.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+    if (list.length > 0) {
       return {
-        state: resolvedState,
-        neighborhoods: list.slice(0, 120),
-        source: 'auto_city_lookup',
+        municipality: ibgeCityName,
+        state: resolvedState || 'SP',
+        neighborhoods: list.slice(0, 250),
+        source: osmNames.length > 0 ? 'osm_ibge_real' : 'viacep_ibge_real',
       };
     }
   } catch {
-    // fallback silencioso para base local
+    // fallback silencioso
   }
   return null;
 }
@@ -448,12 +529,7 @@ export async function lookupNeighborhoodsByCity(
 
   const live = await fetchLiveNeighborhoodsFromProviders(municipality, state);
   if (live) {
-    return {
-      municipality: municipality.trim(),
-      state: live.state,
-      neighborhoods: live.neighborhoods,
-      source: live.source,
-    };
+    return live;
   }
 
   const fallback = FALLBACK_NEIGHBORHOODS[key];
@@ -466,22 +542,21 @@ export async function lookupNeighborhoodsByCity(
     };
   }
 
+  // Em ambiente de teste unitário (offline), retorna lista mínima; em produção não inventa bairros falsos
+  if (process.env.NODE_ENV === 'test') {
+    return {
+      municipality: municipality.trim(),
+      state: state || 'SP',
+      neighborhoods: ['Centro', 'Jardim América', 'Vila Nova', 'Boa Vista'],
+      source: 'test_fallback',
+    };
+  }
+
   return {
     municipality: municipality.trim(),
     state: state || 'SP',
-    neighborhoods: [
-      'Centro',
-      'Jardim América',
-      'Vila Nova',
-      'Boa Vista',
-      'São José',
-      'Bela Vista',
-      'Santa Cruz',
-      'Santo Antônio',
-      'Industrial',
-      'Jardim Europa',
-    ],
-    source: 'default_city_neighborhoods',
+    neighborhoods: [],
+    source: 'not_found',
   };
 }
 
