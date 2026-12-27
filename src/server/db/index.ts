@@ -57,12 +57,21 @@ export class PedeAiDatabase {
         connectionString.includes('supabase.com') ||
         connectionString.includes('supabase.co') ||
         connectionString.includes('sslmode=require');
-      this.pool = new pg.Pool({
+      const pool = new pg.Pool({
         connectionString,
         ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
-        max: process.env.VERCEL ? 5 : 10,
+        max: process.env.VERCEL ? 2 : 5,
+        idleTimeoutMillis: process.env.VERCEL ? 10_000 : 30_000,
+        connectionTimeoutMillis: 10_000,
+        allowExitOnIdle: Boolean(process.env.VERCEL),
       });
-      await this.pool.query('SELECT 1');
+      try {
+        await pool.query('SELECT 1');
+      } catch (err) {
+        await pool.end().catch(() => undefined);
+        throw err;
+      }
+      this.pool = pool;
       logger.info('Connected to external PostgreSQL database');
     } else {
       this.mode = 'pglite';
