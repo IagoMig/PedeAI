@@ -149,6 +149,122 @@
   border-radius: 9999px;
 }
 
+/* ==========================================================================
+   MODO ESCURO OFICIAL DO PAINEL ADMIN (PADRÃO) — Identidade Bordô PedeAí
+   Sem gradientes, sem neon, divisórias hairline discretas, estética Apple-like
+   ========================================================================== */
+html.admin-dark,
+html.admin-dark body {
+  background-color: #141213;
+  color: #F3EFEA;
+  color-scheme: dark;
+}
+
+.admin-dark .glass-overlay {
+  background: rgba(26, 22, 24, 0.88);
+  border-color: rgba(54, 47, 50, 0.92);
+  color: #F3EFEA;
+}
+
+.admin-dark .surface-elevated,
+.admin-dark .hairline-card {
+  background-color: #1E1A1C;
+  border-color: #312B2E;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
+}
+
+/* Mapeamento consistente de superfícies, textos e bordas do painel admin no modo escuro */
+.admin-dark main .bg-white,
+.admin-dark header .bg-white,
+.admin-dark [role="dialog"] .bg-white {
+  background-color: #1E1A1C;
+}
+
+.admin-dark main .bg-\[\#F7F5F2\],
+.admin-dark main .bg-\[\#FAF9F7\],
+.admin-dark main .bg-\[\#EFECE6\],
+.admin-dark [role="dialog"] .bg-\[\#FAF9F7\],
+.admin-dark [role="dialog"] .bg-\[\#F7F5F2\] {
+  background-color: #171415;
+}
+
+.admin-dark main .bg-\[\#F4ECEE\] {
+  background-color: #2E1820;
+}
+
+.admin-dark main .bg-\[\#ECF6F0\] {
+  background-color: #152820;
+}
+
+.admin-dark main .border-\[\#CBE5D6\] {
+  border-color: #244A39;
+}
+
+.admin-dark main .bg-\[\#FDF2F2\] {
+  background-color: #2D1618;
+}
+
+.admin-dark main .text-\[\#252525\],
+.admin-dark header .text-\[\#252525\],
+.admin-dark [role="dialog"] .text-\[\#252525\] {
+  color: #F3EFEA;
+}
+
+.admin-dark main .text-\[\#6B6B6B\],
+.admin-dark header .text-\[\#6B6B6B\],
+.admin-dark [role="dialog"] .text-\[\#6B6B6B\] {
+  color: #A69FA2;
+}
+
+.admin-dark main .text-\[\#702C3B\],
+.admin-dark main .text-\[\#5B1728\] {
+  color: #D98A9C;
+}
+
+.admin-dark main .border-\[\#E5E3DF\],
+.admin-dark header .border-\[\#E5E3DF\],
+.admin-dark [role="dialog"] .border-\[\#E5E3DF\],
+.admin-dark main .border-\[\#EFECE6\] {
+  border-color: #312B2E;
+}
+
+.admin-dark main .divide-\[\#E5E3DF\] > :not(:last-child),
+.admin-dark header .divide-\[\#E5E3DF\] > :not(:last-child),
+.admin-dark [role="dialog"] .divide-\[\#E5E3DF\] > :not(:last-child) {
+  border-color: #312B2E;
+}
+
+.admin-dark main .hover\:bg-\[\#FAF9F7\]:hover,
+.admin-dark main .hover\:bg-\[\#F7F5F2\]:hover,
+.admin-dark main .hover\:bg-\[\#ECEAE5\]:hover,
+.admin-dark main .hover\:bg-\[\#EFECE6\]:hover,
+.admin-dark header .hover\:bg-\[\#ECEAE5\]:hover {
+  background-color: #282225;
+}
+
+.admin-dark main input:not([type="checkbox"]):not([type="radio"]),
+.admin-dark main select,
+.admin-dark main textarea,
+.admin-dark [role="dialog"] input:not([type="checkbox"]):not([type="radio"]),
+.admin-dark [role="dialog"] select,
+.admin-dark [role="dialog"] textarea {
+  background-color: #161314;
+  border-color: #383135;
+  color: #F3EFEA;
+}
+
+.admin-dark main input::placeholder,
+.admin-dark main textarea::placeholder,
+.admin-dark [role="dialog"] input::placeholder,
+.admin-dark [role="dialog"] textarea::placeholder {
+  color: #7D7679;
+}
+
+/* Preserva contraste branco puro em QR Codes para leitura pela câmera */
+.admin-dark .qr-preserve-light {
+  background-color: #FFFFFF !important;
+}
+
 /* Impressão limpa de comanda térmica (somente texto puro, zero imagens ou menus do sistema) */
 @media print {
   body * {

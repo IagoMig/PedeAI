@@ -25,6 +25,8 @@ import {
   CreditCard,
   Menu,
   X,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import { BrandMark } from './PublicSiteLayout';
 import { useAuth } from '../lib/auth-context';
@@ -84,6 +86,31 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const [bellOpen, setBellOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unread, setUnread] = useState(0);
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('pedeai_admin_theme');
+      return saved ? saved === 'dark' : true;
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (darkMode) {
+      root.classList.add('admin-dark');
+    } else {
+      root.classList.remove('admin-dark');
+    }
+    try {
+      localStorage.setItem('pedeai_admin_theme', darkMode ? 'dark' : 'light');
+    } catch {
+      // ignore
+    }
+    return () => {
+      root.classList.remove('admin-dark');
+    };
+  }, [darkMode]);
 
   const activeTenant = user?.tenants.find((t) => t.id === user.activeTenantId);
   const isOrdersImmersive = loc.pathname.startsWith('/app/pedidos');
@@ -195,7 +222,15 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className={`min-h-screen flex ${isOrdersImmersive ? 'bg-[#5B1728]' : 'bg-[#F7F5F2]'} text-[#252525]`}>
+    <div
+      className={`min-h-screen flex ${
+        isOrdersImmersive
+          ? 'bg-[#5B1728]'
+          : darkMode
+            ? 'bg-[#141213] text-[#F3EFEA]'
+            : 'bg-[#F7F5F2] text-[#252525]'
+      }`}
+    >
       <aside className="hidden lg:block w-56 shrink-0 sticky top-0 h-screen">{sidebarContent}</aside>
 
       {mobileOpen && (
@@ -229,6 +264,21 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-1.5 relative">
+            <button
+              onClick={() => setDarkMode((d) => !d)}
+              className={`p-2 rounded-xl cursor-pointer ${
+                isOrdersImmersive
+                  ? 'text-white/80 hover:bg-white/10'
+                  : darkMode
+                    ? 'text-[#D6CFD2] hover:bg-[#282225]'
+                    : 'text-[#6B6B6B] hover:bg-[#ECEAE5]'
+              }`}
+              title={darkMode ? 'Alternar para modo claro' : 'Alternar para modo escuro'}
+              aria-label={darkMode ? 'Alternar para modo claro' : 'Alternar para modo escuro'}
+            >
+              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
             <button
               onClick={() => setSoundOn((s) => !s)}
               className={`p-2 rounded-xl cursor-pointer ${

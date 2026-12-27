@@ -490,7 +490,7 @@ export function WhatsAppPage() {
               <img
                 src={status.channel.qr_code_data_url}
                 alt="QR Code WhatsApp"
-                className="w-52 h-52 rounded-xl border border-[#E5E3DF] bg-white p-2"
+                className="w-52 h-52 rounded-xl border border-[#E5E3DF] bg-white qr-preserve-light p-2"
               />
               <div className="space-y-2 text-sm text-[#252525]">
                 <p className="font-bold">Escaneie no seu WhatsApp</p>
