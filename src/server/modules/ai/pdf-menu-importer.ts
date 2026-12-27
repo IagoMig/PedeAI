@@ -1,8 +1,13 @@
-import { extractText } from 'unpdf';
+import { extractText, getDocumentProxy } from 'unpdf';
 import { parseBRLToCents } from '../../../shared/utils.js';
 
 export interface ExtractedMenuCategory {
   name: string;
+}
+
+export interface ExtractedMenuVariant {
+  name: string;
+  priceCents: number;
 }
 
 export interface ExtractedMenuItem {
@@ -12,6 +17,7 @@ export interface ExtractedMenuItem {
   priceCents: number;
   confidence: 'high' | 'medium' | 'low';
   isCombo: boolean;
+  variants?: ExtractedMenuVariant[];
   modifiersHint?: string[];
   needsReview: boolean;
 }
@@ -24,31 +30,196 @@ export interface ExtractedMenuResult {
   warnings: string[];
 }
 
-export async function extractMenuFromPdfBuffer(buffer: Buffer): Promise<ExtractedMenuResult> {
-  const uint8 = new Uint8Array(buffer);
-  const { text } = await extractText(uint8, { mergePages: true });
-  const rawText = Array.isArray(text) ? text.join('\n') : String(text ?? '');
-  return parseMenuText(rawText);
+const KNOWN_CATEGORY_REGEX =
+  /^(?:entradas?|entradinhas?|petiscos?|aperitivos?|pratos?(?:\s+principais?)?|executivos?|marmitas?|marmitex|refei[çc][õo]es|burgers?|hamb[úu]rgueres?|artesana(?:is|l)|smash|lanches?|sandu[íi]ches?|hot\s*dogs?|cachorro\s*quente|pizzas?(?:\s+(?:tradicionais|especiais|doces|premium|salgadas))?|calzones?|esfihas?|bordas?|past[ée]is?|salgados?|por[çc][õo]es?|acompanhamentos?|batatas?|massas?|risotos?|saladas?|sopas?|caldos?|carnes?|churrasco|espetinhos?|grelhados?|frangos?|peixes?|frutos\s+do\s+mar|sushi|sashimis?|temakis?|niguiris?|nigiris?|hossomakis?|uramakis?|hot\s*rolls?|hots?|combinados?|combos?\s+japa|yakisobas?|pokes?|gyozas?|guiozas?|harumakis?|sunomono|ceviches?|japas?|orienta(?:l|is)|temaki|a[çc]a[íi]s?|sorvetes?|milkshakes?|sobremesas?|doces?|bolos?|tortas?|pudins?|combos?|promo[çc][õo]es?|ofertas?|kits?|bebidas?|refrigerantes?|sucos?(?:\s+naturais)?|cervejas?|chopps?|drinks?|coquet[ée]is?|vinhos?|doses?|[áa]guas?|caf[ée]s?|ch[áa]s?|adicionais?|extras?|molhos?|opcionais?)$/i;
+
+/**
+ * Normaliza fontes decorativas/fora do padrão comuns em PDFs (Canva, Illustrator, Corel, Figma):
+ * - NFKC converte símbolos matemáticos estilizados (𝐁𝐮𝐫𝐠𝐞𝐫𝐬 -> Burgers), fullwidth e ligaduras (ﬁ -> fi)
+ * - Remove caracteres invisíveis / zero-width / controle
+ * - Colapsa palavras com espaçamento entre letras ("B E B I D A S" -> "BEBIDAS", "R $ 2 9 , 9 0" -> "R$ 29,90")
+ */
+export function normalizeDecorativeText(raw: string): string {
+  let s = raw
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/[•●▪▸►◆❖★☆➤➔➜]/g, ' • ')
+    .replace(/[–—−]/g, '-')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/\r/g, '');
+
+  // Corrigir "R $" ou "R$ 2 9 , 9 0" comuns em fontes com kerning aberto
+  s = s.replace(/R\s+\$/gi, 'R$');
+  s = s.replace(/(\d)\s+([.,])\s+(\d)/g, '$1$2$3');
+  s = s.replace(/([.,]\d)\s+(\d)\b/g, '$1$2');
+  s = s.replace(/R\$\s*(\d)\s+(\d)/gi, 'R$ $1$2');
+
+  // Colapsar palavras com espaçamento letra-a-letra em cada linha (ex: "C O M B I N A D O S")
+  s = s
+    .split('\n')
+    .map((line) => collapseSpacedLetters(line))
+    .join('\n');
+
+  return s;
 }
 
+function collapseSpacedLetters(line: string): string {
+  const trimmed = line.replace(/\s+/g, ' ').trim();
+  // Detectar sequências de 4+ letras isoladas separadas por espaço simples (ex: "B E B I D A S")
+  return trimmed.replace(/(?:^|\s)((?:[\p{L}]\s){3,}[\p{L}])(?=\s|$)/gu, (match, seq: string) => {
+    const prefix = match.startsWith(' ') ? ' ' : '';
+    return prefix + seq.replace(/\s+/g, '');
+  });
+}
+
+function parseFlexiblePriceToCents(rawNum: string): number {
+  const cleaned = rawNum.replace(/\s+/g, '').replace(/-$/, '');
+  if (cleaned.includes(',')) {
+    return parseBRLToCents(cleaned);
+  }
+  if (/^\d+\.\d{2}$/.test(cleaned)) {
+    return Math.round(Number(cleaned) * 100);
+  }
+  if (/^\d{1,4}$/.test(cleaned)) {
+    return Number(cleaned) * 100;
+  }
+  return parseBRLToCents(cleaned);
+}
+
+function titleCaseCategory(raw: string): string {
+  const cleaned = raw
+    .replace(/^__CAT__\s*/, '')
+    .replace(/^[\s•\-–—:*#]+|[\s•\-–—:*#]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return 'Cardápio';
+  return cleaned
+    .toLowerCase()
+    .replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+}
+
+/**
+ * Extrai texto estruturado de um PDF usando PDF.js (`getDocumentProxy` do unpdf) preservando
+ * coordenadas (X, Y) e tamanho da fonte — permitindo identificar títulos de categoria mesmo em
+ * fontes decorativas ou layouts de 2 colunas! Faz fallback automático para `extractText`.
+ */
+export async function extractMenuFromPdfBuffer(buffer: Buffer): Promise<ExtractedMenuResult> {
+  const uint8 = new Uint8Array(buffer);
+  let reconstructedText = '';
+
+  try {
+    const pdf = await getDocumentProxy(uint8);
+    const pageLines: string[] = [];
+
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+      const page = await pdf.getPage(pageNum);
+      const viewport = page.getViewport({ scale: 1 });
+      const content = await page.getTextContent();
+
+      interface TextRun {
+        str: string;
+        x: number;
+        y: number;
+        height: number;
+      }
+
+      const runs: TextRun[] = [];
+      for (const item of content.items as Array<{ str?: string; transform?: number[]; height?: number }>) {
+        if (!item.str || !item.str.trim() || !item.transform) continue;
+        const x = Number(item.transform[4] ?? 0);
+        const y = Number(item.transform[5] ?? 0);
+        const h = Math.abs(Number(item.height || item.transform[3] || 10));
+        runs.push({ str: item.str, x, y, height: h });
+      }
+
+      if (runs.length === 0) continue;
+
+      // Calcular tamanho mediano da fonte da página para detectar cabeçalhos de categoria maiores
+      const sortedHeights = runs.map((r) => r.height).sort((a, b) => a - b);
+      const medianHeight = sortedHeights[Math.floor(sortedHeights.length / 2)] || 10;
+
+      // Detectar layout de 2 colunas (se houver runs relevantes nos dois lados com gap claro no meio)
+      const midX = viewport.width / 2;
+      const leftCount = runs.filter((r) => r.x < midX - 20).length;
+      const rightCount = runs.filter((r) => r.x > midX + 20).length;
+      const crossMidCount = runs.filter((r) => r.x >= midX - 35 && r.x <= midX + 35).length;
+      const isTwoColumn =
+        leftCount >= 8 && rightCount >= 8 && crossMidCount < Math.min(leftCount, rightCount) * 0.25;
+
+      const columns = isTwoColumn
+        ? [runs.filter((r) => r.x < midX), runs.filter((r) => r.x >= midX)]
+        : [runs];
+
+      for (const colRuns of columns) {
+        // Agrupar runs na mesma linha (mesmo Y com tolerância baseada na altura)
+        const sorted = [...colRuns].sort((a, b) => b.y - a.y || a.x - b.x);
+        const lines: Array<{ y: number; maxHeight: number; items: TextRun[] }> = [];
+
+        for (const run of sorted) {
+          const tol = Math.max(4, run.height * 0.45);
+          const existing = lines.find((l) => Math.abs(l.y - run.y) <= tol);
+          if (existing) {
+            existing.items.push(run);
+            existing.maxHeight = Math.max(existing.maxHeight, run.height);
+          } else {
+            lines.push({ y: run.y, maxHeight: run.height, items: [run] });
+          }
+        }
+
+        for (const line of lines) {
+          line.items.sort((a, b) => a.x - b.x);
+          const joined = line.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
+          if (!joined) continue;
+          // Se a fonte for significativamente maior que o corpo (>= 1.28x) e sem preço, marcar como possível categoria
+          const isLargeHeader =
+            line.maxHeight >= medianHeight * 1.28 &&
+            joined.length >= 3 &&
+            joined.length <= 45 &&
+            !/\d+[.,]\d{2}/.test(joined) &&
+            !/R\$/i.test(joined);
+          pageLines.push(isLargeHeader ? `__CAT__ ${joined}` : joined);
+        }
+      }
+    }
+
+    reconstructedText = pageLines.join('\n');
+  } catch {
+    // Fallback para extractText padrão
+  }
+
+  if (!reconstructedText || reconstructedText.trim().length < 15) {
+    const { text } = await extractText(uint8, { mergePages: false });
+    reconstructedText = Array.isArray(text) ? text.join('\n') : String(text ?? '');
+  }
+
+  return parseMenuText(reconstructedText);
+}
+
+// Regex amplo de preços brasileiros: R$ 29,90 | R$ 29.90 | R$ 29 | 29,90 | 29.90
+const GLOBAL_PRICE_REGEX = /(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})|R\$\s*(\d{1,4}(?:[.,]\d{2})?)/gi;
+const SINGLE_PRICE_REGEX = /(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})|R\$\s*(\d{1,4}(?:[.,]\d{2})?)/i;
+
+const VARIANT_PREFIX_REGEX = /\b(pequena|pequeno|media|medio|m[ée]dia|m[ée]dio|grande|gigante|fam[íi]lia|broto|individual|mini|tradicional|duplo|simples|p|m|g|gg|\d{2,4}\s*(?:ml|g|un|unid|p[çc]s?|pe[çc]as?))\b/i;
+
 export function parseMenuText(rawText: string): ExtractedMenuResult {
-  const normalized = rawText.replace(/\r/g, '').trim();
+  const normalized = normalizeDecorativeText(rawText).trim();
   const warnings: string[] = [];
 
-  if (!normalized || normalized.length < 10) {
+  if (!normalized || normalized.length < 8) {
     return {
       providerMode: 'heuristic_local',
       rawTextPreview: normalized,
       categories: [],
       items: [],
       warnings: [
-        'Pouco texto extraído do PDF. Caso seja uma imagem escaneada, cadastre os itens manualmente ou envie um PDF pesquisável.',
+        'Pouco texto extraído do PDF. Caso o PDF seja apenas uma foto/imagem escaneada sem camada de texto, exporte um PDF pesquisável (ex: Canva/Word) ou cole o texto do cardápio.',
       ],
     };
   }
 
-  // Parser determinístico brasileiro (não inventa preços ou descrições ausentes!)
-  const lines = normalized
+  const rawLines = normalized
     .split('\n')
     .map((l) => l.replace(/\s+/g, ' ').trim())
     .filter((l) => l.length > 1);
@@ -57,65 +228,175 @@ export function parseMenuText(rawText: string): ExtractedMenuResult {
   const items: ExtractedMenuItem[] = [];
   let currentCategory = 'Cardápio';
 
-  const priceRegex = /(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})/;
+  for (let i = 0; i < rawLines.length; i++) {
+    const rawLine = rawLines[i];
+    const isMarkedCategory = rawLine.startsWith('__CAT__');
+    const line = rawLine.replace(/^__CAT__\s*/, '').trim();
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+    if (!line || line.length < 2) continue;
 
-    // Ignorar rodapés/números de página óbvios
-    if (/^(página|page|\d+\s*\/\s*\d+)$/i.test(line)) continue;
-
-    // Detectar linha de categoria: sem preço, curta, maiúscula ou prefixada com seção
-    const hasPrice = priceRegex.test(line);
-    const isLikelyCategory =
-      !hasPrice &&
-      line.length >= 3 &&
-      line.length <= 42 &&
-      (line === line.toUpperCase() || /^(entradas|pratos|burgers|hamb[úu]rgueres|pizzas|bebidas|sobremesas|combos|por[çc][õo]es|lanches|massas|saladas|adicionais|drinks|sucos|cervejas)/i.test(line)) &&
-      !/[.!?]$/.test(line);
-
-    if (isLikelyCategory) {
-      const formatted = line
-        .toLowerCase()
-        .replace(/(^|\s)\S/g, (c) => c.toUpperCase());
-      currentCategory = formatted;
-      categoriesSet.add(formatted);
+    // Ignorar rodapés, telefones, redes sociais, numeração de página
+    if (
+      /^(?:p[áa]gina|page|\d+\s*\/\s*\d+|instagram|whatsapp|facebook|@[\w.]+|www\.|http|\(?\d{2}\)?\s*\d{4,5}-?\d{4})$/i.test(
+        line
+      )
+    ) {
       continue;
     }
 
+    const priceMatches = Array.from(line.matchAll(GLOBAL_PRICE_REGEX));
+    const hasPrice = priceMatches.length > 0;
+
+    // 1. Detectar linha de categoria
+    const cleanAlpha = line.replace(/[^a-zA-ZÀ-ÿ\s]/g, '').trim();
+    const isAllCapsHeading =
+      cleanAlpha.length >= 3 && cleanAlpha === cleanAlpha.toUpperCase() && line.length <= 48;
+    const isKnownCategory = KNOWN_CATEGORY_REGEX.test(cleanAlpha);
+    const nextLineHasPrice = i + 1 < rawLines.length && SINGLE_PRICE_REGEX.test(rawLines[i + 1]);
+    const isShortStandaloneHeading =
+      !hasPrice &&
+      line.length >= 3 &&
+      line.length <= 36 &&
+      !/[.!?]$/.test(line) &&
+      !/^\d+$/.test(line) &&
+      (isMarkedCategory ||
+        isKnownCategory ||
+        isAllCapsHeading ||
+        (nextLineHasPrice && line.split(' ').length <= 4 && !/^(?:cont[ée]m|ingredientes|obs|acompanha)/i.test(line)));
+
+    if (!hasPrice && isShortStandaloneHeading) {
+      // Garantir que não é na verdade o NOME de um produto cujo preço está sozinho na próxima linha!
+      const nextLineClean = i + 1 < rawLines.length ? rawLines[i + 1].replace(/^__CAT__\s*/, '').trim() : '';
+      const nextLineIsPurePrice =
+        nextLineClean.length > 0 &&
+        SINGLE_PRICE_REGEX.test(nextLineClean) &&
+        nextLineClean.replace(GLOBAL_PRICE_REGEX, '').replace(/[^a-zA-ZÀ-ÿ]/g, '').length < 3;
+
+      if (!nextLineIsPurePrice) {
+        const formatted = titleCaseCategory(line);
+        currentCategory = formatted;
+        categoriesSet.add(formatted);
+        continue;
+      }
+    }
+
+    // 2. Linha com múltiplos preços: pode ser variantes de tamanho OU 2 produtos na mesma linha
+    if (priceMatches.length >= 2) {
+      const segments = splitMultiPriceLine(line, priceMatches);
+      // Verificar se os segmentos representam tamanhos/variantes de um único produto
+      const looksLikeVariants =
+        segments.length >= 2 &&
+        segments.slice(1).every((seg) => seg.label.length <= 18 && VARIANT_PREFIX_REGEX.test(seg.label));
+
+      if (looksLikeVariants) {
+        const baseName = segments[0].label
+          .replace(VARIANT_PREFIX_REGEX, '')
+          .replace(/[-–—:|/•]+$/g, '')
+          .trim() || segments[0].label;
+        const variants: ExtractedMenuVariant[] = segments.map((seg, idx) => {
+          const vMatch = seg.label.match(VARIANT_PREFIX_REGEX);
+          return {
+            name: vMatch ? titleCaseCategory(vMatch[1]) : `Opção ${idx + 1}`,
+            priceCents: seg.priceCents,
+          };
+        });
+        const minPrice = Math.min(...variants.map((v) => v.priceCents));
+        categoriesSet.add(currentCategory);
+        items.push({
+          categoryName: currentCategory,
+          name: cleanProductName(baseName),
+          description: '',
+          priceCents: minPrice,
+          confidence: 'high',
+          isCombo: /\bcombo\b/i.test(baseName),
+          variants,
+          needsReview: false,
+        });
+        continue;
+      }
+
+      // Caso contrário, são múltiplos produtos na mesma linha (ex: layout em 2 colunas)
+      for (const seg of segments) {
+        const name = cleanProductName(seg.label);
+        if (name.length < 2 || seg.priceCents <= 0) continue;
+        categoriesSet.add(currentCategory);
+        items.push({
+          categoryName: currentCategory,
+          name,
+          description: '',
+          priceCents: seg.priceCents,
+          confidence: 'medium',
+          isCombo: /\bcombo\b/i.test(name),
+          needsReview: true,
+        });
+      }
+      continue;
+    }
+
+    // 3. Linha com 1 preço
     if (hasPrice) {
-      const match = line.match(priceRegex)!;
-      const priceCents = parseBRLToCents(match[1]);
-      let titlePart = line.replace(match[0], '').replace(/[-–—.•·]+$/g, '').trim();
-      titlePart = titlePart.replace(/R\$\s*$/i, '').trim();
+      const m = priceMatches[0];
+      const rawPrice = m[1] || m[2] || '';
+      const priceCents = parseFlexiblePriceToCents(rawPrice);
+      let titlePart = line
+        .replace(m[0], '')
+        .replace(/[-–—.•·|]+$/g, '')
+        .replace(/R\$\s*$/i, '')
+        .trim();
 
       let description = '';
+
+      // Separar "Nome - Descrição" ou "Nome: Descrição"
       if (titlePart.includes(' - ')) {
         const parts = titlePart.split(' - ');
         titlePart = parts[0].trim();
         description = parts.slice(1).join(' - ').trim();
-      } else if (i + 1 < lines.length && !priceRegex.test(lines[i + 1]) && lines[i + 1].length > 10) {
-        const nextLine = lines[i + 1];
-        const nextIsCat = nextLine === nextLine.toUpperCase() && nextLine.length < 35;
-        if (!nextIsCat) {
-          description = nextLine;
+      } else if (titlePart.includes(': ') && titlePart.indexOf(': ') < 40) {
+        const idx = titlePart.indexOf(': ');
+        description = titlePart.slice(idx + 2).trim();
+        titlePart = titlePart.slice(0, idx).trim();
+      }
+
+      // Se a linha tinha só o preço, o nome (e talvez descrição) está na linha anterior
+      if (!titlePart || titlePart.length < 2) {
+        if (i > 0) {
+          const prevClean = rawLines[i - 1].replace(/^__CAT__\s*/, '').trim();
+          if (!SINGLE_PRICE_REGEX.test(prevClean) && prevClean.length >= 2) {
+            titlePart = prevClean;
+          }
+        }
+      }
+
+      // Verificar se a próxima linha é descrição do item (sem preço, não é categoria)
+      if (!description && i + 1 < rawLines.length) {
+        const nextRaw = rawLines[i + 1];
+        const nextClean = nextRaw.replace(/^__CAT__\s*/, '').trim();
+        const nextAlpha = nextClean.replace(/[^a-zA-ZÀ-ÿ\s]/g, '').trim();
+        const nextIsCat =
+          nextRaw.startsWith('__CAT__') ||
+          KNOWN_CATEGORY_REGEX.test(nextAlpha) ||
+          (nextAlpha.length >= 3 && nextAlpha === nextAlpha.toUpperCase() && nextClean.length <= 40);
+
+        if (
+          !SINGLE_PRICE_REGEX.test(nextClean) &&
+          !nextIsCat &&
+          nextClean.length >= 8 &&
+          nextClean.length <= 260
+        ) {
+          description = nextClean;
           i += 1;
         }
       }
 
-      if (!titlePart) {
-        // Caso o nome esteja na linha anterior
-        if (i > 0 && !priceRegex.test(lines[i - 1])) {
-          titlePart = lines[i - 1];
-        } else {
-          warnings.push(`Linha com preço sem nome identificado: "${line}"`);
-          continue;
-        }
+      const finalName = cleanProductName(titlePart);
+      if (!finalName || finalName.length < 2) {
+        warnings.push(`Linha com preço sem nome identificado: "${line}"`);
+        continue;
       }
 
-      const isCombo = /\bcombo\b/i.test(titlePart) || /\bcombo\b/i.test(description);
+      const isCombo = /\b(combo|combinado)\b/i.test(finalName) || /\b(combo|combinado)\b/i.test(description);
       const confidence: 'high' | 'medium' | 'low' =
-        priceCents > 0 && titlePart.length >= 3 && titlePart.length <= 70
+        priceCents > 0 && finalName.length >= 3 && finalName.length <= 80
           ? description
             ? 'high'
             : 'medium'
@@ -124,30 +405,57 @@ export function parseMenuText(rawText: string): ExtractedMenuResult {
       categoriesSet.add(currentCategory);
       items.push({
         categoryName: currentCategory,
-        name: titlePart.slice(0, 100),
+        name: finalName.slice(0, 110),
         description: description.slice(0, 400),
         priceCents,
         confidence,
         isCombo,
-        needsReview: confidence !== 'high',
+        needsReview: confidence === 'low',
       });
     }
   }
 
   if (items.length === 0) {
-    warnings.push('Nenhum preço no padrão R$ XX,XX foi reconhecido automaticamente. Revise o texto abaixo.');
+    warnings.push(
+      'Nenhum item com preço foi reconhecido automaticamente. Verifique se o PDF possui texto selecionável ou cole o texto do cardápio abaixo.'
+    );
   } else {
-    const lowCount = items.filter((it) => it.needsReview).length;
-    if (lowCount > 0) {
-      warnings.push(`${lowCount} item(ns) marcados para revisão antes da publicação.`);
+    const reviewCount = items.filter((it) => it.needsReview).length;
+    if (reviewCount > 0) {
+      warnings.push(`${reviewCount} item(ns) marcados para revisão rápida antes da publicação.`);
     }
   }
 
   return {
     providerMode: 'heuristic_local',
-    rawTextPreview: normalized.slice(0, 4000),
+    rawTextPreview: normalized.replace(/^__CAT__\s*/gm, '').slice(0, 4000),
     categories: Array.from(categoriesSet).map((name) => ({ name })),
     items,
     warnings,
   };
+}
+
+function cleanProductName(raw: string): string {
+  return raw
+    .replace(/^\s*(?:\d+[.)-]?\s+|[-•*]+\s+)/, '')
+    .replace(/[-–—.•·:|/]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function splitMultiPriceLine(
+  line: string,
+  matches: RegExpMatchArray[]
+): Array<{ label: string; priceCents: number }> {
+  const result: Array<{ label: string; priceCents: number }> = [];
+  let lastEnd = 0;
+  for (const m of matches) {
+    const start = m.index ?? 0;
+    const label = line.slice(lastEnd, start).replace(/^[\s|/,;-]+|[\s|/,;-]+$/g, '').trim();
+    const rawNum = m[1] || m[2] || '';
+    const priceCents = parseFlexiblePriceToCents(rawNum);
+    result.push({ label, priceCents });
+    lastEnd = start + m[0].length;
+  }
+  return result;
 }

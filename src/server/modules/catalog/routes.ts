@@ -422,6 +422,14 @@ catalogRouter.post('/catalog/import/:jobId/publish', requirePermission('products
               description: z.string().max(400).default(''),
               priceCents: z.number().int().min(0),
               isCombo: z.boolean().default(false),
+              variants: z
+                .array(
+                  z.object({
+                    name: z.string().min(1).max(60),
+                    priceCents: z.number().int().min(0),
+                  })
+                )
+                .optional(),
               approved: z.boolean().default(true),
             })
           )
@@ -432,11 +440,23 @@ catalogRouter.post('/catalog/import/:jobId/publish', requirePermission('products
     const userId = req.auth!.userId;
 
     const published = await db.withTenantTx({ userId, tenantId }, async (tx) => {
-      const mRes = await tx.query<{ id: string }>(
-        'SELECT id FROM public.menus WHERE tenant_id = $1 ORDER BY is_default DESC LIMIT 1',
-        [tenantId]
-      );
-      const menuId = mRes.rows[0]?.id;
+      let menuId = (
+        await tx.query<{ id: string }>(
+          'SELECT id FROM public.menus WHERE tenant_id = $1 ORDER BY is_default DESC LIMIT 1',
+          [tenantId]
+        )
+      ).rows[0]?.id;
+
+      if (!menuId) {
+        menuId = (
+          await tx.query<{ id: string }>(
+            `INSERT INTO public.menus (tenant_id, name, is_active, is_default)
+             VALUES ($1, 'Cardápio Principal', true, true) RETURNING id`,
+            [tenantId]
+          )
+        ).rows[0].id;
+      }
+
       const catCache = new Map<string, string>();
       const existingCats = await tx.query<{ id: string; name: string }>(
         'SELECT id, name FROM public.menu_categories WHERE tenant_id = $1',
@@ -447,6 +467,9 @@ catalogRouter.post('/catalog/import/:jobId/publish', requirePermission('products
       }
 
       let count = 0;
+      let createdCategoriesCount = 0;
+      let createdVariantsCount = 0;
+
       for (const item of body.items) {
         if (!item.approved) continue;
         const key = item.categoryName.trim().toLowerCase();
@@ -459,12 +482,27 @@ catalogRouter.post('/catalog/import/:jobId/publish', requirePermission('products
           );
           catId = newCat.rows[0].id;
           catCache.set(key, catId);
+          createdCategoriesCount += 1;
         }
-        await tx.query(
+        const prodRes = await tx.query<{ id: string }>(
           `INSERT INTO public.products (tenant_id, category_id, name, description, price_cents, is_combo, availability_status)
-           VALUES ($1,$2,$3,$4,$5,$6,'active')`,
+           VALUES ($1,$2,$3,$4,$5,$6,'active')
+           RETURNING id`,
           [tenantId, catId ?? null, item.name.trim(), item.description || null, item.priceCents, item.isCombo]
         );
+        const productId = prodRes.rows[0].id;
+
+        if (item.variants && item.variants.length > 0) {
+          for (let vIdx = 0; vIdx < item.variants.length; vIdx++) {
+            const v = item.variants[vIdx];
+            await tx.query(
+              `INSERT INTO public.product_variants (tenant_id, product_id, name, price_cents, is_default, is_active, sort_order)
+               VALUES ($1,$2,$3,$4,$5,true,$6)`,
+              [tenantId, productId, v.name.trim(), v.priceCents, vIdx === 0, vIdx]
+            );
+            createdVariantsCount += 1;
+          }
+        }
         count += 1;
       }
 
@@ -473,7 +511,7 @@ catalogRouter.post('/catalog/import/:jobId/publish', requirePermission('products
           WHERE id = $1 AND tenant_id = $2`,
         [req.params.jobId, tenantId]
       );
-      return { publishedCount: count };
+      return { publishedCount: count, createdCategoriesCount, createdVariantsCount };
     });
 
     res.json(published);

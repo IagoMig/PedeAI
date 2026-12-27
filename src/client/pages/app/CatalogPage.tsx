@@ -103,7 +103,10 @@ export function CatalogPage() {
         method: 'POST',
         json: { items: reviewItems },
       });
-      toast(`${res.publishedCount} produto(s) publicado(s) no cardápio!`, 'success');
+      toast(
+        `${res.publishedCount} produto(s)${res.createdCategoriesCount ? `, ${res.createdCategoriesCount} categoria(s)` : ''}${res.createdVariantsCount ? ` e ${res.createdVariantsCount} variação(ões)` : ''} cadastrado(s) no cardápio!`,
+        'success'
+      );
       setReviewJob(null);
       setReviewItems([]);
       setTab('products');
