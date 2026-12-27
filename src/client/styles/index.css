@@ -104,8 +104,38 @@
   }
 }
 
+@keyframes cartPop {
+  0% {
+    transform: scale(0.96);
+  }
+  50% {
+    transform: scale(1.025);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes splashProgress {
+  from {
+    transform: scaleX(0.15);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
 .animate-fade-up {
-  animation: fadeUpSubtle 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: fadeUpSubtle 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-cart-pop {
+  animation: cartPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-splash-bar {
+  transform-origin: left center;
+  animation: splashProgress 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .reveal-block {

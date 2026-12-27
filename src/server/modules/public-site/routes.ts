@@ -171,6 +171,7 @@ publicSiteRouter.get('/stores/:slug', async (req, res, next) => {
       };
     });
 
+    res.setHeader('Cache-Control', 'public, max-age=10, s-maxage=20, stale-while-revalidate=60');
     res.json(data);
   } catch (err) {
     next(err);

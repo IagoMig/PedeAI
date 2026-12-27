@@ -1,6 +1,20 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Search, ShoppingBag, Plus, Minus, Clock, CheckCircle2, Trash2, X, ChevronLeft } from 'lucide-react';
+import {
+  Search,
+  ShoppingBag,
+  Plus,
+  Minus,
+  Clock,
+  CheckCircle2,
+  Trash2,
+  X,
+  ChevronLeft,
+  Info,
+  MapPin,
+  Sparkles,
+  Truck,
+} from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatBRL } from '../../../shared/utils';
 import { ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '../../../shared/constants';
@@ -14,9 +28,12 @@ import {
   resolveProductImage,
 } from '../../design-system';
 
-const BORDO_MAIN = '#5B1728';
+const STORE_OUTER_BG = '#220810';
+const STORE_CANVAS = '#340B17';
+const STORE_CARD = '#461221';
+const STORE_CARD_HOVER = '#521628';
 const BORDO_ACTION = '#702C3B';
-const BORDO_DEEP = '#3D0D1B';
+const BORDO_DEEP = '#260811';
 
 interface CartEntry {
   key: string;
@@ -37,8 +54,22 @@ export function PublicStorePage() {
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  const [store, setStore] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `pedeai_store_cache_v1:${restaurantSlug}`;
+  const [store, setStore] = useState<any>(() => {
+    try {
+      const raw = localStorage.getItem(cacheKey);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [loading, setLoading] = useState(!store);
+  const [showSplash, setShowSplash] = useState(true);
+  const [splashFading, setSplashFading] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [cartPulse, setCartPulse] = useState(false);
+  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('all');
@@ -72,17 +103,107 @@ export function PublicStorePage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    setLoading(true);
+    let cancelled = false;
+    const startedAt = Date.now();
+
+    if (store?.deliveryZones?.[0]?.neighborhood && !neighborhood) {
+      setNeighborhood(store.deliveryZones[0].neighborhood);
+    }
+
     apiFetch(`/api/v1/public/stores/${restaurantSlug}`)
       .then((d) => {
+        if (cancelled) return;
         setStore(d);
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(d));
+        } catch {
+          // ignore storage quota
+        }
         if (d.deliveryZones?.[0]?.neighborhood) {
-          setNeighborhood(d.deliveryZones[0].neighborhood);
+          setNeighborhood((prev) => prev || d.deliveryZones[0].neighborhood);
         }
       })
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+      .catch((e) => {
+        if (!cancelled && !store) setError(e.message);
+      })
+      .finally(() => {
+        if (cancelled) return;
+        setLoading(false);
+        const elapsed = Date.now() - startedAt;
+        const waitMs = Math.max(0, 320 - elapsed);
+        setTimeout(() => {
+          if (cancelled) return;
+          setSplashFading(true);
+          setTimeout(() => {
+            if (!cancelled) setShowSplash(false);
+          }, 220);
+        }, waitMs);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [restaurantSlug]);
+
+  // Pulse tátil na barra da sacola quando um item é adicionado
+  function triggerCartPulse() {
+    setCartPulse(true);
+    setTimeout(() => setCartPulse(false), 300);
+  }
+
+  function hasRequiredOptions(p: any): boolean {
+    if (p.variants && p.variants.length > 1) return true;
+    return (p.modifier_groups || []).some((g: any) => g.is_required || Number(g.min_select || 0) > 0);
+  }
+
+  function quickAddProduct(e: React.MouseEvent, p: any) {
+    e.stopPropagation();
+    if (p.availability_status === 'sold_out') return;
+    if (hasRequiredOptions(p)) {
+      openProduct(p);
+      return;
+    }
+    const defVar = p.variants?.find((v: any) => v.is_default) ?? p.variants?.[0] ?? null;
+    const unitPriceCents = defVar ? defVar.price_cents : p.price_cents;
+    setCart((prev) => {
+      const idx = prev.findIndex(
+        (c) => c.productId === p.id && (c.variantId ?? null) === (defVar?.id ?? null) && c.modifierIds.length === 0 && !c.notes
+      );
+      if (idx >= 0) {
+        return prev.map((c, i) => (i === idx ? { ...c, quantity: c.quantity + 1 } : c));
+      }
+      return [
+        ...prev,
+        {
+          key: `${p.id}:${defVar?.id || ''}::${Date.now()}`,
+          productId: p.id,
+          productName: p.name,
+          productImageUrl: p.image_url,
+          variantId: defVar?.id ?? null,
+          variantName: defVar?.name ?? null,
+          modifierIds: [],
+          modifierNames: [],
+          unitPriceCents,
+          quantity: 1,
+        },
+      ];
+    });
+    triggerCartPulse();
+    toast(`${p.name} adicionado à sacola.`, 'success');
+  }
+
+  function scrollToCategory(catId: string) {
+    setActiveCategory(catId);
+    if (catId === 'all') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const el = sectionRefs.current[catId];
+    if (el) {
+      const y = el.getBoundingClientRect().top + window.scrollY - 124;
+      window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+    }
+  }
 
   useEffect(() => {
     if (!store || cart.length === 0) {
@@ -205,6 +326,7 @@ export function PublicStorePage() {
     };
     setCart((prev) => [...prev, entry]);
     setSelectedProd(null);
+    triggerCartPulse();
     toast('Item adicionado à sacola.', 'success');
   }
 
@@ -308,12 +430,28 @@ export function PublicStorePage() {
 
   const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
   const cartLocalSubtotal = cart.reduce((s, i) => s + i.unitPriceCents * i.quantity, 0);
+  const cartQtyByProduct = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of cart) {
+      map.set(item.productId, (map.get(item.productId) ?? 0) + item.quantity);
+    }
+    return map;
+  }, [cart]);
 
-  if (loading) {
+  if (loading && !store) {
     return (
-      <div className="min-h-screen bg-white flex justify-center">
-        <div className="w-full max-w-[480px] min-h-screen bg-[#5B1728] flex items-center justify-center text-sm text-white/80">
-          Carregando cardápio...
+      <div className="min-h-screen flex justify-center" style={{ backgroundColor: STORE_OUTER_BG }}>
+        <div
+          className="w-full max-w-[480px] min-h-screen flex flex-col items-center justify-center gap-4 px-8 text-white"
+          style={{ backgroundColor: STORE_CANVAS }}
+        >
+          <div className="h-14 w-14 rounded-2xl bg-[#461221] border border-white/15 flex items-center justify-center text-lg font-extrabold tracking-tight">
+            P
+          </div>
+          <div className="w-36 h-1 rounded-full bg-white/15 overflow-hidden">
+            <div className="h-full w-full bg-white/80 animate-splash-bar" />
+          </div>
+          <p className="text-xs text-white/65 tracking-wide">Abrindo cardápio...</p>
         </div>
       </div>
     );
@@ -321,8 +459,11 @@ export function PublicStorePage() {
 
   if (error || !store) {
     return (
-      <div className="min-h-screen bg-white flex justify-center">
-        <div className="w-full max-w-[480px] min-h-screen bg-[#5B1728] text-white flex flex-col items-center justify-center gap-3 p-6 text-center">
+      <div className="min-h-screen flex justify-center" style={{ backgroundColor: STORE_OUTER_BG }}>
+        <div
+          className="w-full max-w-[480px] min-h-screen text-white flex flex-col items-center justify-center gap-3 p-6 text-center"
+          style={{ backgroundColor: STORE_CANVAS }}
+        >
           <h1 className="text-lg font-bold">Loja não encontrada</h1>
           <p className="text-sm text-white/75">{error || 'Verifique o link informado.'}</p>
           <Link to="/" className="text-sm font-semibold text-white underline">
@@ -344,15 +485,37 @@ export function PublicStorePage() {
       : 0;
 
   return (
-    /* Segundo fundo Branco no PC + Coluna Mobile de Pedidos em Bordô (tanto no mobile quanto no PC!) */
-    <div className="min-h-screen bg-white flex justify-center">
+    <div className="min-h-screen flex justify-center" style={{ backgroundColor: STORE_OUTER_BG }}>
+      {/* Splash Screen rápida e fluida (não bloqueia carregamento) */}
+      {showSplash && (
+        <div
+          className={`fixed inset-0 z-50 flex justify-center transition-opacity duration-200 pointer-events-none ${
+            splashFading ? 'opacity-0' : 'opacity-100'
+          }`}
+          style={{ backgroundColor: STORE_OUTER_BG }}
+        >
+          <div
+            className="w-full max-w-[480px] min-h-screen flex flex-col items-center justify-center gap-4 px-8 text-white"
+            style={{ backgroundColor: BORDO_DEEP }}
+          >
+            <div className="animate-fade-up flex flex-col items-center gap-3">
+              <RestaurantLogo logoUrl={rest.logo_url} name={rest.name} size="md" />
+              <p className="text-base font-extrabold tracking-tight text-white">{rest.name}</p>
+              <div className="w-32 h-1 rounded-full bg-white/15 overflow-hidden">
+                <div className="h-full w-full bg-[#C46B80] animate-splash-bar" />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div
-        className="w-full max-w-[480px] min-h-screen text-white flex flex-col relative pb-24 sm:border-x sm:border-[#E5E3DF] sm:shadow-[0_0_32px_rgba(91,23,40,0.12)]"
-        style={{ backgroundColor: BORDO_MAIN }}
+        className="w-full max-w-[480px] min-h-screen text-white flex flex-col relative pb-28 sm:border-x sm:border-white/10"
+        style={{ backgroundColor: STORE_CANVAS }}
       >
         {/* Banner Superior da Loja */}
         <div
-          className="h-36 sm:h-40 w-full relative overflow-hidden shrink-0"
+          className="h-40 sm:h-44 w-full relative overflow-hidden shrink-0"
           style={{ backgroundColor: BORDO_DEEP }}
         >
           {rest.cover_url && (
@@ -362,49 +525,60 @@ export function PublicStorePage() {
                 alt={rest.name}
                 className="h-full w-full object-cover"
               />
-              <div className="absolute inset-0 bg-black/25" />
+              <div className="absolute inset-0 bg-black/30" />
             </>
           )}
+          <button
+            type="button"
+            onClick={() => setInfoOpen(true)}
+            className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-[#260811]/80 backdrop-blur-md border border-white/15 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#340B17] transition-colors cursor-pointer"
+          >
+            <Info className="h-3.5 w-3.5" /> Informações
+          </button>
         </div>
 
-        {/* Card da Loja com Logo Adaptável */}
-        <div className="px-4 -mt-9 relative z-10">
-          <div className="bg-white text-[#252525] rounded-2xl p-4 shadow-[0_6px_20px_rgba(0,0,0,0.16)]">
+        {/* Card Principal da Loja — Tom Bordô harmonizado (sem contraste branco agressivo) */}
+        <div className="px-4 -mt-10 relative z-10 animate-fade-up">
+          <div
+            className="rounded-2xl p-4 border border-white/14"
+            style={{ backgroundColor: STORE_CARD }}
+          >
             <div className="flex items-center gap-3.5">
               <RestaurantLogo logoUrl={rest.logo_url} name={rest.name} size="md" />
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
-                  <h1 className="text-lg font-extrabold text-[#252525] leading-snug break-words">
+                  <h1 className="text-lg font-extrabold text-white leading-snug break-words">
                     {rest.name}
                   </h1>
                   <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold border ${
                       rest.isOpenNow
-                        ? 'bg-[#ECF6F0] text-[#1F6E4A]'
-                        : 'bg-[#F2F0EC] text-[#6B6B6B]'
+                        ? 'bg-[#153526] text-[#8CE2B5] border-[#265D43]'
+                        : 'bg-white/10 text-white/75 border-white/15'
                     }`}
                   >
                     {rest.isOpenNow ? 'Aberto' : 'Fechado'}
                   </span>
                 </div>
-                <p className="text-xs text-[#6B6B6B] truncate mt-0.5">
+                <p className="text-xs text-[#DFC8CE] truncate mt-0.5">
                   {rest.establishment_type}
                   {rest.city ? ` · ${rest.city}` : ''}
                 </p>
               </div>
             </div>
 
-            <div className="mt-3 pt-3 border-t border-[#F1EFEA] flex items-center justify-between text-xs text-[#6B6B6B]">
-              <span className="inline-flex items-center gap-1 font-semibold text-[#252525]">
-                <Clock className="h-3.5 w-3.5 text-[#702C3B]" />
-                {rest.prep_time_minutes}-{Number(rest.prep_time_minutes) + 15} min
+            <div className="mt-3.5 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-[#DFC8CE]">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                <Clock className="h-3.5 w-3.5 text-[#E39BAE]" />
+                {rest.prep_time_minutes}–{Number(rest.prep_time_minutes) + 15} min
               </span>
-              <span>
+              <span className="inline-flex items-center gap-1.5">
+                <Truck className="h-3.5 w-3.5 text-[#E39BAE]" />
                 {lowestFeeCents !== null
                   ? lowestFeeCents === 0
                     ? 'Entrega grátis'
-                    : `Entrega a partir de ${formatBRL(lowestFeeCents)}`
+                    : `A partir de ${formatBRL(lowestFeeCents)}`
                   : 'Retirada no local'}
               </span>
               {minOrderCents > 0 && <span>Mín. {formatBRL(minOrderCents)}</span>}
@@ -412,17 +586,17 @@ export function PublicStorePage() {
           </div>
         </div>
 
-        {/* Barra Sticky de Busca e Categorias sobre Fundo Bordô */}
+        {/* Barra Sticky Glassmórfica de Busca e Navegação por Categorias */}
         <div
-          className="sticky top-0 z-20 pt-3 mt-2 border-b border-white/15"
-          style={{ backgroundColor: BORDO_MAIN }}
+          className="sticky top-0 z-20 pt-3 mt-3 border-b border-white/12 backdrop-blur-md"
+          style={{ backgroundColor: 'rgba(52, 11, 23, 0.92)' }}
         >
           <div className="px-4 pb-2.5">
             <div className="relative">
-              <Search className="h-4 w-4 text-white/60 absolute left-3.5 top-2.5" />
+              <Search className="h-4 w-4 text-white/55 absolute left-3.5 top-2.5" />
               <input
-                className="w-full rounded-xl bg-white/12 border border-white/15 pl-9 pr-8 py-2 text-sm text-white placeholder:text-white/60 focus:bg-white/18 focus:outline-none"
-                placeholder="Buscar no cardápio..."
+                className="w-full rounded-xl bg-[#461221] border border-white/14 pl-9 pr-8 py-2 text-sm text-white placeholder:text-white/55 focus:border-white/35 focus:outline-none transition-colors"
+                placeholder="Buscar lanche, bebida ou ingrediente..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -430,7 +604,7 @@ export function PublicStorePage() {
                 <button
                   type="button"
                   onClick={() => setSearch('')}
-                  className="absolute right-2.5 top-2.5 text-white/70 cursor-pointer"
+                  className="absolute right-2.5 top-2.5 text-white/70 hover:text-white cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -438,17 +612,17 @@ export function PublicStorePage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-5 px-4 overflow-x-auto wine-scrollbar">
+          <div className="flex items-center gap-2 px-4 pb-3 overflow-x-auto wine-scrollbar">
             <button
               type="button"
-              onClick={() => setActiveCategory('all')}
-              className={`pb-2.5 text-xs font-bold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+              onClick={() => scrollToCategory('all')}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-all cursor-pointer ${
                 activeCategory === 'all'
-                  ? 'border-white text-white'
-                  : 'border-transparent text-white/65 hover:text-white'
+                  ? 'bg-[#702C3B] border-white/30 text-white'
+                  : 'bg-[#461221] border-white/10 text-white/75 hover:text-white hover:border-white/20'
               }`}
             >
-              Início
+              Todos
             </button>
             {store.categories.map((c: any) => {
               const active = activeCategory === c.id;
@@ -456,11 +630,11 @@ export function PublicStorePage() {
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => setActiveCategory(c.id)}
-                  className={`pb-2.5 text-xs font-bold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                  onClick={() => scrollToCategory(c.id)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-all cursor-pointer ${
                     active
-                      ? 'border-white text-white'
-                      : 'border-transparent text-white/65 hover:text-white'
+                      ? 'bg-[#702C3B] border-white/30 text-white'
+                      : 'bg-[#461221] border-white/10 text-white/75 hover:text-white hover:border-white/20'
                   }`}
                 >
                   {c.name}
@@ -470,77 +644,144 @@ export function PublicStorePage() {
           </div>
         </div>
 
-        {/* Carrossel Horizontal "Destaques" */}
+        {/* Carrossel Horizontal "Mais Pedidos / Destaques" em tom bordô harmonizado */}
         {activeCategory === 'all' && !search.trim() && featuredProducts.length > 0 && (
-          <section className="pt-5 pb-3 border-b border-white/12">
-            <h2 className="px-4 text-base font-extrabold text-white mb-3">Destaques</h2>
+          <section className="pt-5 pb-4 border-b border-white/10">
+            <div className="px-4 mb-3 flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[#E39BAE]" />
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-white">
+                Destaques da casa
+              </h2>
+            </div>
             <div className="flex gap-3 overflow-x-auto px-4 pb-1 wine-scrollbar">
-              {featuredProducts.map((p: any) => (
-                <button
-                  key={`feat-${p.id}`}
-                  type="button"
-                  onClick={() => openProduct(p)}
-                  className="w-36 shrink-0 text-left rounded-2xl overflow-hidden bg-white text-[#252525] cursor-pointer flex flex-col justify-between shadow-sm"
-                >
-                  <div>
-                    <div className="h-28 w-full bg-[#F7F5F2] overflow-hidden">
-                      <img
-                        src={resolveProductImage(p.name, p.image_url)}
-                        alt={p.name}
-                        className="h-full w-full object-cover"
-                      />
+              {featuredProducts.map((p: any) => {
+                const inBag = cartQtyByProduct.get(p.id) ?? 0;
+                return (
+                  <button
+                    key={`feat-${p.id}`}
+                    type="button"
+                    onClick={() => openProduct(p)}
+                    className="w-38 shrink-0 text-left rounded-2xl overflow-hidden border border-white/12 hover:border-white/25 transition-all active:scale-[0.97] cursor-pointer flex flex-col justify-between"
+                    style={{ backgroundColor: STORE_CARD }}
+                  >
+                    <div>
+                      <div className="h-28 w-full bg-[#260811] overflow-hidden relative">
+                        <img
+                          src={resolveProductImage(p.name, p.image_url)}
+                          alt={p.name}
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                        />
+                        {inBag > 0 && (
+                          <span className="absolute top-2 right-2 h-6 min-w-6 px-1.5 rounded-full bg-[#702C3B] border border-white/30 text-white text-[11px] font-extrabold flex items-center justify-center tabular-nums">
+                            {inBag}
+                          </span>
+                        )}
+                      </div>
+                      <div className="p-2.5">
+                        <p className="text-xs font-bold text-white line-clamp-2 leading-snug">
+                          {p.name}
+                        </p>
+                      </div>
                     </div>
-                    <div className="p-2.5">
-                      <p className="text-xs font-bold text-[#252525] line-clamp-2 leading-snug">
-                        {p.name}
-                      </p>
-                    </div>
-                  </div>
-                  <p className="px-2.5 pb-2.5 text-xs font-extrabold tabular-nums text-[#5B1728]">
-                    {formatBRL(p.price_cents)}
-                  </p>
-                </button>
-              ))}
+                    <p className="px-2.5 pb-2.5 text-xs font-extrabold tabular-nums text-[#F4D0D8]">
+                      {formatBRL(p.price_cents)}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </section>
         )}
 
-        {/* Lista de Produtos por Categoria sobre o Fundo Bordô */}
-        <main className="flex-1 px-4 py-4 space-y-6">
+        {/* Seções de Categorias com Separação Clara e Cards Bordô Harmonizados */}
+        <main className="flex-1 px-4 py-5 space-y-7">
           {groupedSections.length === 0 ? (
-            <div className="py-12 text-center text-sm text-white/75">
-              Nenhum item encontrado no cardápio.
+            <div className="py-14 text-center space-y-2">
+              <p className="text-sm font-semibold text-white/85">Nenhum item encontrado.</p>
+              <p className="text-xs text-white/60">Tente buscar por outro nome ou limpe o filtro.</p>
             </div>
           ) : (
-            groupedSections.map((sec) => (
-              <section key={sec.id} className="space-y-2.5">
-                <h2 className="text-base font-extrabold text-white px-0.5">{sec.name}</h2>
+            groupedSections.map((sec, secIdx) => (
+              <section
+                key={sec.id}
+                ref={(el) => {
+                  sectionRefs.current[sec.id] = el;
+                }}
+                className={`space-y-3 ${secIdx > 0 ? 'pt-6 border-t border-white/12' : ''}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="h-5 w-1 rounded-full bg-[#D98A9C] shrink-0" />
+                    <h2 className="text-[15px] font-extrabold uppercase tracking-wide text-white truncate">
+                      {sec.name}
+                    </h2>
+                  </div>
+                  <span className="text-[11px] font-semibold text-[#DFC8CE] bg-[#461221] border border-white/10 px-2.5 py-0.5 rounded-full shrink-0 tabular-nums">
+                    {sec.items.length} {sec.items.length === 1 ? 'item' : 'itens'}
+                  </span>
+                </div>
+
                 <div className="space-y-2.5">
-                  {sec.items.map((p: any) => {
+                  {sec.items.map((p: any, itemIdx: number) => {
                     const soldOut = p.availability_status === 'sold_out';
+                    const inBag = cartQtyByProduct.get(p.id) ?? 0;
                     return (
-                      <button
+                      <div
                         key={p.id}
-                        type="button"
-                        disabled={soldOut}
-                        onClick={() => openProduct(p)}
-                        className="w-full text-left bg-white text-[#252525] rounded-2xl p-3.5 flex items-start justify-between gap-3.5 hover:bg-[#FAF9F7] transition-colors cursor-pointer disabled:opacity-55 shadow-sm"
+                        role="button"
+                        tabIndex={soldOut ? -1 : 0}
+                        onClick={() => !soldOut && openProduct(p)}
+                        onKeyDown={(e) => {
+                          if (!soldOut && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
+                            openProduct(p);
+                          }
+                        }}
+                        style={{
+                          backgroundColor: STORE_CARD,
+                          animationDelay: `${Math.min(itemIdx * 28, 220)}ms`,
+                        }}
+                        className={`w-full text-left rounded-2xl p-3.5 border transition-all duration-150 flex items-stretch justify-between gap-3.5 animate-fade-up ${
+                          soldOut
+                            ? 'opacity-50 border-white/8 cursor-not-allowed'
+                            : inBag > 0
+                              ? 'border-[#D98A9C]/60 hover:bg-[#521628] active:scale-[0.985] cursor-pointer'
+                              : 'border-white/12 hover:border-white/24 hover:bg-[#521628] active:scale-[0.985] cursor-pointer'
+                        }`}
                       >
-                        <div className="flex-1 min-w-0 pr-1">
-                          <h3 className="text-[15px] font-bold text-[#252525] leading-snug">
-                            {p.name}
-                          </h3>
-                          {p.description && (
-                            <p className="mt-1 text-xs text-[#6B6B6B] line-clamp-2 leading-relaxed">
-                              {p.description}
+                        <div className="flex-1 min-w-0 flex flex-col justify-between pr-1">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-[15px] font-bold text-white leading-snug">
+                                {p.name}
+                              </h3>
+                              {inBag > 0 && (
+                                <span className="shrink-0 rounded-full bg-[#702C3B] border border-white/25 px-2 py-0.5 text-[10px] font-extrabold text-white tabular-nums">
+                                  {inBag}x
+                                </span>
+                              )}
+                            </div>
+                            {p.description && (
+                              <p className="mt-1 text-xs text-[#DFC8CE] line-clamp-2 leading-relaxed">
+                                {p.description}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="mt-2.5 flex items-center gap-2">
+                            <p className="text-sm font-extrabold tabular-nums text-white">
+                              {soldOut ? 'Esgotado' : formatBRL(p.price_cents)}
                             </p>
-                          )}
-                          <p className="mt-2.5 text-sm font-extrabold tabular-nums text-[#5B1728]">
-                            {soldOut ? 'Esgotado' : formatBRL(p.price_cents)}
-                          </p>
+                            {p.variants?.length > 1 && !soldOut && (
+                              <span className="text-[10px] font-semibold text-[#E39BAE] bg-white/8 px-2 py-0.5 rounded-full">
+                                {p.variants.length} opções
+                              </span>
+                            )}
+                          </div>
                         </div>
 
-                        <div className="relative h-22 w-22 rounded-xl bg-[#F7F5F2] border border-[#EFECE6] shrink-0 overflow-hidden">
+                        <div className="relative h-24 w-24 rounded-xl bg-[#260811] border border-white/12 shrink-0 overflow-hidden">
                           <img
                             src={resolveProductImage(p.name, p.image_url)}
                             alt={p.name}
@@ -548,15 +789,18 @@ export function PublicStorePage() {
                             loading="lazy"
                           />
                           {!soldOut && (
-                            <span
-                              className="absolute bottom-1.5 right-1.5 h-6 w-6 rounded-full text-white flex items-center justify-center shadow-sm"
+                            <button
+                              type="button"
+                              onClick={(e) => quickAddProduct(e, p)}
+                              aria-label={`Adicionar ${p.name}`}
+                              className="absolute bottom-1.5 right-1.5 h-7 w-7 rounded-full text-white flex items-center justify-center border border-white/25 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
                               style={{ backgroundColor: BORDO_ACTION }}
                             >
-                              <Plus className="h-3.5 w-3.5" />
-                            </span>
+                              <Plus className="h-4 w-4" />
+                            </button>
                           )}
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -565,11 +809,70 @@ export function PublicStorePage() {
           )}
         </main>
 
-        {/* Barra Fixa Inferior da Sacola */}
+        {/* Modal de Informações da Loja */}
+        {infoOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex justify-center items-end sm:items-center"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setInfoOpen(false);
+            }}
+          >
+            <div
+              className="w-full max-w-[480px] text-white border border-white/15 sm:rounded-2xl rounded-t-2xl max-h-[85vh] overflow-y-auto p-5 space-y-4 animate-fade-up"
+              style={{ backgroundColor: STORE_CANVAS }}
+            >
+              <div className="flex items-center justify-between border-b border-white/12 pb-3">
+                <h2 className="text-base font-extrabold">{rest.name}</h2>
+                <button
+                  type="button"
+                  onClick={() => setInfoOpen(false)}
+                  className="p-1.5 rounded-lg text-white/75 hover:bg-white/10 cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              {rest.address_line && (
+                <div className="flex items-start gap-2 text-xs text-[#DFC8CE]">
+                  <MapPin className="h-4 w-4 text-[#E39BAE] shrink-0 mt-0.5" />
+                  <span>
+                    {rest.address_line}
+                    {rest.neighborhood ? `, ${rest.neighborhood}` : ''}
+                    {rest.city ? ` — ${rest.city}` : ''}
+                  </span>
+                </div>
+              )}
+              <div className="space-y-1.5 text-xs">
+                <p className="font-bold text-white uppercase tracking-wider text-[11px]">
+                  Tempo estimado de preparo
+                </p>
+                <p className="text-[#DFC8CE]">{rest.prep_time_minutes} a {Number(rest.prep_time_minutes) + 15} minutos</p>
+              </div>
+              {store.deliveryZones?.length > 0 && (
+                <div className="space-y-1.5 text-xs">
+                  <p className="font-bold text-white uppercase tracking-wider text-[11px]">
+                    Bairros atendidos
+                  </p>
+                  <div className="divide-y divide-white/10 border border-white/12 rounded-xl bg-[#461221]">
+                    {store.deliveryZones.slice(0, 10).map((z: any) => (
+                      <div key={z.id} className="px-3 py-2 flex items-center justify-between">
+                        <span>{z.neighborhood}</span>
+                        <span className="font-bold tabular-nums text-[#F4D0D8]">
+                          {z.fee_cents === 0 ? 'Grátis' : formatBRL(z.fee_cents)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Barra Fixa Inferior Glassmórfica da Sacola */}
         {cartCount > 0 && (
           <div
-            className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-30 p-3 border-t border-white/15"
-            style={{ backgroundColor: BORDO_DEEP }}
+            className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-30 p-3 border-t border-white/14 backdrop-blur-md"
+            style={{ backgroundColor: 'rgba(38, 8, 17, 0.92)' }}
           >
             <button
               type="button"
@@ -577,16 +880,19 @@ export function PublicStorePage() {
                 setCheckoutStep('bag');
                 setCartOpen(true);
               }}
-              className="w-full rounded-xl px-4 py-3.5 bg-white text-[#3D0D1B] flex items-center justify-between text-sm font-extrabold cursor-pointer hover:bg-[#F7F5F2]"
+              className={`w-full rounded-xl px-4 py-3.5 text-white border border-white/20 flex items-center justify-between text-sm font-extrabold cursor-pointer hover:brightness-110 active:scale-[0.985] transition-all ${
+                cartPulse ? 'animate-cart-pop' : ''
+              }`}
+              style={{ backgroundColor: BORDO_ACTION }}
             >
-              <span className="inline-flex items-center gap-2">
-                <ShoppingBag className="h-4 w-4 text-[#5B1728]" />
+              <span className="inline-flex items-center gap-2.5">
+                <ShoppingBag className="h-4 w-4 text-white" />
                 <span>Ver sacola</span>
-                <span className="rounded-md bg-[#F4ECEE] text-[#5B1728] px-1.5 py-0.5 text-xs tabular-nums">
+                <span className="rounded-full bg-white/18 text-white px-2 py-0.5 text-xs tabular-nums">
                   {cartCount}
                 </span>
               </span>
-              <span className="tabular-nums font-extrabold text-[#5B1728]">
+              <span className="tabular-nums font-extrabold text-white">
                 {formatBRL(calcPreview?.totalCents ?? cartLocalSubtotal)}
               </span>
             </button>
