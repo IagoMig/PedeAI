@@ -138,7 +138,7 @@ export function SalaoPage() {
         {qrModal && (
           <div className="space-y-4 text-center">
             <img
-              className="mx-auto w-56 h-56 border border-[#E5E3DF] rounded-xl p-3 bg-white object-contain"
+              className="mx-auto w-56 h-56 border border-[#E5E3DF] rounded-xl p-3 bg-white qr-preserve-light object-contain"
               src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrModal.svg)}`}
               alt={`QR Code da ${qrModal.name}`}
             />

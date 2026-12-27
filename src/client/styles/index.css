@@ -206,8 +206,22 @@ html.admin-dark body {
 /* Mapeamento consistente de superfícies, textos e bordas do painel admin no modo escuro */
 .admin-dark main .bg-white,
 .admin-dark header .bg-white,
-.admin-dark [role="dialog"] .bg-white {
+.admin-dark [role="dialog"] .bg-white,
+.admin-dark [role="dialog"] .bg-white\/95,
+.admin-dark [role="dialog"] .bg-white\/90,
+.admin-dark [role="dialog"] .bg-white\/85,
+.admin-dark header .bg-white\/90 {
   background-color: #1E1A1C;
+}
+
+.admin-dark [role="dialog"] {
+  background-color: rgba(8, 6, 7, 0.72);
+}
+
+.admin-dark [role="dialog"] .hover\:bg-\[\#F7F5F2\]:hover,
+.admin-dark [role="dialog"] .hover\:bg-\[\#FAF9F7\]:hover,
+.admin-dark [role="dialog"] .hover\:bg-\[\#EFECE6\]:hover {
+  background-color: #2A2427;
 }
 
 .admin-dark main .bg-\[\#F7F5F2\],
