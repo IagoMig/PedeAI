@@ -72,124 +72,122 @@ export async function loadRestaurantKnowledge(
   const rest = restRes.rows[0];
   if (!rest) return null;
 
-  const [catRes, prodRes, varRes, modRes, synRes, zoneRes, promoRes, settingsRes] = await Promise.all([
-    tx.query<{ id: string; name: string; description: string | null }>(
-      `SELECT id, name, description
-         FROM public.menu_categories
-        WHERE tenant_id = $1 AND is_visible = true
-        ORDER BY sort_order ASC, name ASC`,
-      [tenantId]
-    ),
-    tx.query<{
-      id: string;
-      category_id: string | null;
-      name: string;
-      description: string | null;
-      price_cents: number;
-      availability_status: 'active' | 'inactive' | 'sold_out' | 'paused';
-      available_channels: string[];
-      prep_time_minutes: number;
-      is_featured: boolean;
-      is_combo: boolean;
-      tags: string[];
-    }>(
-      `SELECT id, category_id, name, description, price_cents, availability_status,
-              available_channels, prep_time_minutes, is_featured, is_combo, tags
-         FROM public.products
-        WHERE tenant_id = $1
-        ORDER BY is_featured DESC, sort_order ASC, name ASC`,
-      [tenantId]
-    ),
-    tx.query<{
-      id: string;
-      product_id: string;
-      name: string;
-      price_cents: number;
-      is_default: boolean;
-    }>(
-      `SELECT id, product_id, name, price_cents, is_default
-         FROM public.product_variants
-        WHERE tenant_id = $1 AND is_active = true
-        ORDER BY sort_order ASC, price_cents ASC`,
-      [tenantId]
-    ),
-    tx.query<{
-      product_id: string;
-      modifier_id: string;
-      group_id: string;
-      group_name: string;
-      modifier_name: string;
-      price_cents: number;
-      is_required: boolean;
-      min_select: number;
-      max_select: number;
-    }>(
-      `SELECT pmg.product_id, m.id AS modifier_id, mg.id AS group_id, mg.name AS group_name,
-              m.name AS modifier_name, m.price_cents, mg.is_required, mg.min_select, mg.max_select
-         FROM public.product_modifier_groups pmg
-         JOIN public.modifier_groups mg ON mg.id = pmg.modifier_group_id
-         JOIN public.modifiers m ON m.group_id = mg.id
-        WHERE pmg.tenant_id = $1 AND m.is_active = true
-        ORDER BY pmg.sort_order ASC, m.sort_order ASC`,
-      [tenantId]
-    ),
-    tx.query<{ product_id: string; synonym: string }>(
-      `SELECT product_id, synonym
-         FROM public.chatbot_synonyms
-        WHERE tenant_id = $1 AND status = 'approved'`,
-      [tenantId]
-    ),
-    tx.query<{
-      id: string;
-      municipality: string;
-      state: string;
-      neighborhood: string;
-      fee_cents: number;
-      min_order_cents: number;
-      estimated_minutes: number;
-    }>(
-      `SELECT id, municipality, state, neighborhood, fee_cents, min_order_cents, estimated_minutes
-         FROM public.delivery_zones
-        WHERE tenant_id = $1 AND is_active = true
-        ORDER BY neighborhood ASC`,
-      [tenantId]
-    ),
-    tx.query<{ id: string; name: string; promo_type: string; discount_bps: number }>(
-      `SELECT id, name, promo_type, discount_bps
-         FROM public.promotions
-        WHERE tenant_id = $1 AND is_active = true`,
-      [tenantId]
-    ),
-    tx.query<{
-      enabled: boolean;
-      bot_name: string;
-      personality: ChatbotPersonality;
-      use_emojis: boolean;
-      greeting_message: string | null;
-      closing_message: string | null;
-      fallback_message: string | null;
-      out_of_hours_message: string | null;
-      pickup_instructions: string | null;
-      pix_instructions: string | null;
-      custom_rules: string | null;
-      faqs: ChatbotFaqItem[];
-      max_fallback_attempts: number;
-      auto_send_menu_pdf: boolean;
-      notify_order_status: boolean;
-      notify_statuses: string[];
-      debounce_window_ms: number;
-      allow_free_notes: boolean;
-      suggest_upsell: boolean;
-      service_hours: Record<string, { open: string; close: string; enabled: boolean }> | null;
-      menu_pdf_version: number;
-      menu_pdf_hash: string | null;
-      menu_pdf_path: string | null;
-      menu_pdf_generated_at: string | null;
-    }>(
-      `SELECT * FROM public.chatbot_settings WHERE tenant_id = $1 LIMIT 1`,
-      [tenantId]
-    ),
-  ]);
+  const catRes = await tx.query<{ id: string; name: string; description: string | null }>(
+    `SELECT id, name, description
+       FROM public.menu_categories
+      WHERE tenant_id = $1 AND is_visible = true
+      ORDER BY sort_order ASC, name ASC`,
+    [tenantId]
+  );
+  const prodRes = await tx.query<{
+    id: string;
+    category_id: string | null;
+    name: string;
+    description: string | null;
+    price_cents: number;
+    availability_status: 'active' | 'inactive' | 'sold_out' | 'paused';
+    available_channels: string[];
+    prep_time_minutes: number;
+    is_featured: boolean;
+    is_combo: boolean;
+    tags: string[];
+  }>(
+    `SELECT id, category_id, name, description, price_cents, availability_status,
+            available_channels, prep_time_minutes, is_featured, is_combo, tags
+       FROM public.products
+      WHERE tenant_id = $1
+      ORDER BY is_featured DESC, sort_order ASC, name ASC`,
+    [tenantId]
+  );
+  const varRes = await tx.query<{
+    id: string;
+    product_id: string;
+    name: string;
+    price_cents: number;
+    is_default: boolean;
+  }>(
+    `SELECT id, product_id, name, price_cents, is_default
+       FROM public.product_variants
+      WHERE tenant_id = $1 AND is_active = true
+      ORDER BY sort_order ASC, price_cents ASC`,
+    [tenantId]
+  );
+  const modRes = await tx.query<{
+    product_id: string;
+    modifier_id: string;
+    group_id: string;
+    group_name: string;
+    modifier_name: string;
+    price_cents: number;
+    is_required: boolean;
+    min_select: number;
+    max_select: number;
+  }>(
+    `SELECT pmg.product_id, m.id AS modifier_id, mg.id AS group_id, mg.name AS group_name,
+            m.name AS modifier_name, m.price_cents, mg.is_required, mg.min_select, mg.max_select
+       FROM public.product_modifier_groups pmg
+       JOIN public.modifier_groups mg ON mg.id = pmg.modifier_group_id
+       JOIN public.modifiers m ON m.group_id = mg.id
+      WHERE pmg.tenant_id = $1 AND m.is_active = true
+      ORDER BY pmg.sort_order ASC, m.sort_order ASC`,
+    [tenantId]
+  );
+  const synRes = await tx.query<{ product_id: string; synonym: string }>(
+    `SELECT product_id, synonym
+       FROM public.chatbot_synonyms
+      WHERE tenant_id = $1 AND status = 'approved'`,
+    [tenantId]
+  );
+  const zoneRes = await tx.query<{
+    id: string;
+    municipality: string;
+    state: string;
+    neighborhood: string;
+    fee_cents: number;
+    min_order_cents: number;
+    estimated_minutes: number;
+  }>(
+    `SELECT id, municipality, state, neighborhood, fee_cents, min_order_cents, estimated_minutes
+       FROM public.delivery_zones
+      WHERE tenant_id = $1 AND is_active = true
+      ORDER BY neighborhood ASC`,
+    [tenantId]
+  );
+  const promoRes = await tx.query<{ id: string; name: string; promo_type: string; discount_bps: number }>(
+    `SELECT id, name, promo_type, discount_bps
+       FROM public.promotions
+      WHERE tenant_id = $1 AND is_active = true`,
+    [tenantId]
+  );
+  const settingsRes = await tx.query<{
+    enabled: boolean;
+    bot_name: string;
+    personality: ChatbotPersonality;
+    use_emojis: boolean;
+    greeting_message: string | null;
+    closing_message: string | null;
+    fallback_message: string | null;
+    out_of_hours_message: string | null;
+    pickup_instructions: string | null;
+    pix_instructions: string | null;
+    custom_rules: string | null;
+    faqs: ChatbotFaqItem[];
+    max_fallback_attempts: number;
+    auto_send_menu_pdf: boolean;
+    notify_order_status: boolean;
+    notify_statuses: string[];
+    debounce_window_ms: number;
+    allow_free_notes: boolean;
+    suggest_upsell: boolean;
+    service_hours: Record<string, { open: string; close: string; enabled: boolean }> | null;
+    menu_pdf_version: number;
+    menu_pdf_hash: string | null;
+    menu_pdf_path: string | null;
+    menu_pdf_generated_at: string | null;
+  }>(
+    `SELECT * FROM public.chatbot_settings WHERE tenant_id = $1 LIMIT 1`,
+    [tenantId]
+  );
 
   const catMap = new Map(catRes.rows.map((c) => [c.id, c.name]));
 

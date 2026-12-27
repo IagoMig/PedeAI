@@ -21,7 +21,7 @@ ordersRouter.get('/events/stream', requirePermission('orders.view'), (req, res) 
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders?.();
-  res.write(`event: connected\ndata: ${JSON.stringify({ tenantId, ts: new Date().toISOString() })}\n\n`);
+  res.write(`retry: 5000\nevent: connected\ndata: ${JSON.stringify({ tenantId, ts: new Date().toISOString() })}\n\n`);
 
   const keepAlive = setInterval(() => {
     try {
@@ -29,11 +29,26 @@ ordersRouter.get('/events/stream', requirePermission('orders.view'), (req, res) 
     } catch {
       clearInterval(keepAlive);
     }
-  }, 25000);
+  }, 15000);
 
   const unsubscribe = eventBus.subscribe(tenantId, res);
+
+  // Na Vercel Serverless (limite de 30s), encerra o stream graciosamente aos 22s para o EventSource reconectar sem timeout
+  const vercelCloseTimer = process.env.VERCEL
+    ? setTimeout(() => {
+        clearInterval(keepAlive);
+        unsubscribe();
+        try {
+          res.end();
+        } catch {
+          // ignore
+        }
+      }, 22000)
+    : null;
+
   req.on('close', () => {
     clearInterval(keepAlive);
+    if (vercelCloseTimer) clearTimeout(vercelCloseTimer);
     unsubscribe();
   });
 });
