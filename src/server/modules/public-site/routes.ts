@@ -6,6 +6,36 @@ import { isStoreOpenNow, normalizePhone } from '../../../shared/utils.js';
 
 export const publicSiteRouter = Router();
 
+// Entrega pública de mídia persistida no PostgreSQL (banners, logos e fotos de produtos)
+publicSiteRouter.get('/media/:assetId', async (req, res, next) => {
+  try {
+    const assetId = String(req.params.assetId || '').trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assetId)) {
+      res.status(404).end();
+      return;
+    }
+    const asset = await db.withSystemTx(async (tx) => {
+      return (
+        await tx.query<{ mime_type: string; data_base64: string | null }>(
+          `SELECT mime_type, data_base64 FROM public.file_assets WHERE id = $1 LIMIT 1`,
+          [assetId]
+        )
+      ).rows[0];
+    });
+    if (!asset || !asset.data_base64) {
+      res.status(404).end();
+      return;
+    }
+    const buf = Buffer.from(asset.data_base64, 'base64');
+    res.setHeader('Content-Type', asset.mime_type || 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('Content-Length', String(buf.length));
+    res.send(buf);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Planos públicos para o website institucional
 publicSiteRouter.get('/plans', async (_req, res, next) => {
   try {

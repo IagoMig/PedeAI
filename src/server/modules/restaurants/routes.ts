@@ -492,22 +492,40 @@ restaurantsRouter.post(
       const userId = req.auth!.userId;
       const ext =
         req.file.mimetype === 'image/png' ? '.png' : req.file.mimetype === 'image/webp' ? '.webp' : '.jpg';
-      const tenantDir = path.join(uploadDir, tenantId);
-      fs.mkdirSync(tenantDir, { recursive: true });
       const filename = `${crypto.randomBytes(12).toString('hex')}${ext}`;
-      const fullPath = path.join(tenantDir, filename);
-      fs.writeFileSync(fullPath, req.file.buffer);
-      const publicUrl = `/uploads/${tenantId}/${filename}`;
+      const dataBase64 = req.file.buffer.toString('base64');
 
-      await db.withTenantTx({ userId, tenantId }, async (tx) => {
-        await tx.query(
-          `INSERT INTO public.file_assets (tenant_id, storage_path, original_name, mime_type, size_bytes, uploaded_by)
-           VALUES ($1,$2,$3,$4,$5,$6)`,
-          [tenantId, publicUrl, req.file!.originalname, req.file!.mimetype, req.file!.size, userId]
+      // Grava também em disco local quando fora da Vercel (fallback para PDF local etc.)
+      if (!process.env.VERCEL) {
+        try {
+          const tenantDir = path.join(uploadDir, tenantId);
+          fs.mkdirSync(tenantDir, { recursive: true });
+          fs.writeFileSync(path.join(tenantDir, filename), req.file.buffer);
+        } catch {
+          // ignore filesystem fallback errors
+        }
+      }
+
+      const assetId = await db.withTenantTx({ userId, tenantId }, async (tx) => {
+        const ins = await tx.query<{ id: string }>(
+          `INSERT INTO public.file_assets (tenant_id, storage_path, original_name, mime_type, size_bytes, uploaded_by, data_base64)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)
+           RETURNING id`,
+          [
+            tenantId,
+            `/uploads/${tenantId}/${filename}`,
+            req.file!.originalname,
+            req.file!.mimetype,
+            req.file!.size,
+            userId,
+            dataBase64,
+          ]
         );
+        return ins.rows[0].id;
       });
 
-      res.status(201).json({ url: publicUrl });
+      const publicUrl = `/api/v1/public/media/${assetId}`;
+      res.status(201).json({ url: publicUrl, assetId });
     } catch (err) {
       next(err);
     }

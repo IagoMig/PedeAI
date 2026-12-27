@@ -506,6 +506,31 @@ export function WhatsAppPage() {
             </div>
           )}
 
+          {connState === 'connecting' && !status?.channel?.qr_code_data_url && (
+            <div className="p-6 bg-[#FAF9F7] space-y-2">
+              <p className="text-sm font-bold text-[#252525]">
+                {status?.workerOnline
+                  ? 'Gerando QR Code do WhatsApp...'
+                  : 'Aguardando Worker Persistente do WhatsApp para gerar o QR Code'}
+              </p>
+              <p className="text-xs text-[#6B6B6B]">
+                {status?.workerOnline
+                  ? 'O worker está ativo e iniciando a sessão isolada deste restaurante. O QR Code aparecerá em poucos segundos.'
+                  : 'A Vercel serverless não mantém conexões WebSocket contínuas do WhatsApp. Para gerar o QR Code real e manter a sessão conectada, execute o worker persistente (em Railway, Render, Fly.io, VPS ou localmente) conectado ao mesmo DATABASE_URL:'}
+              </p>
+              {!status?.workerOnline && (
+                <code className="block rounded-xl bg-white border border-[#E5E3DF] px-3 py-2 text-xs text-[#702C3B] font-mono">
+                  npm run whatsapp:worker
+                </code>
+              )}
+              <div className="pt-1">
+                <Button variant="secondary" size="sm" onClick={loadStatus}>
+                  <RefreshCw className="h-3.5 w-3.5" /> Verificar novamente
+                </Button>
+              </div>
+            </div>
+          )}
+
           {status?.channel?.last_error && (
             <div className="px-6 py-3 bg-[#FDF2F2] text-xs text-[#9B1C1C]">
               {status.channel.last_error}
