@@ -227,25 +227,47 @@ html.admin-dark body {
 .admin-dark main .bg-\[\#F7F5F2\],
 .admin-dark main .bg-\[\#FAF9F7\],
 .admin-dark main .bg-\[\#EFECE6\],
+.admin-dark main .bg-\[\#F1EFEA\],
+.admin-dark main .bg-\[\#ECEAE5\],
+.admin-dark main .bg-\[\#FFFDF9\],
 .admin-dark [role="dialog"] .bg-\[\#FAF9F7\],
-.admin-dark [role="dialog"] .bg-\[\#F7F5F2\] {
+.admin-dark [role="dialog"] .bg-\[\#F7F5F2\],
+.admin-dark [role="dialog"] .bg-\[\#EFECE6\] {
   background-color: #171415;
 }
 
-.admin-dark main .bg-\[\#F4ECEE\] {
-  background-color: #2E1820;
+.admin-dark main .bg-\[\#F4ECEE\],
+.admin-dark [role="dialog"] .bg-\[\#F4ECEE\] {
+  background-color: #341822;
 }
 
-.admin-dark main .bg-\[\#ECF6F0\] {
-  background-color: #152820;
+.admin-dark main .border-\[\#E4CDD2\],
+.admin-dark [role="dialog"] .border-\[\#E4CDD2\] {
+  border-color: #5C2A3B;
 }
 
-.admin-dark main .border-\[\#CBE5D6\] {
-  border-color: #244A39;
+.admin-dark main .bg-\[\#ECF6F0\],
+.admin-dark [role="dialog"] .bg-\[\#ECF6F0\] {
+  background-color: #152C22;
 }
 
-.admin-dark main .bg-\[\#FDF2F2\] {
-  background-color: #2D1618;
+.admin-dark main .border-\[\#CBE5D6\],
+.admin-dark [role="dialog"] .border-\[\#CBE5D6\] {
+  border-color: #255440;
+}
+
+.admin-dark main .bg-\[\#FDF2F2\],
+.admin-dark main .bg-\[\#FDEEEF\],
+.admin-dark main .bg-\[\#FCECEE\],
+.admin-dark [role="dialog"] .bg-\[\#FDF2F2\],
+.admin-dark [role="dialog"] .bg-\[\#FDEEEF\],
+.admin-dark [role="dialog"] .bg-\[\#FCECEE\] {
+  background-color: #35161B;
+}
+
+.admin-dark main .border-\[\#F1CDCF\],
+.admin-dark [role="dialog"] .border-\[\#F1CDCF\] {
+  border-color: #632830;
 }
 
 .admin-dark main .bg-\[\#F2F0EC\],
@@ -254,14 +276,18 @@ html.admin-dark body {
   background-color: #282325;
 }
 
+.admin-dark main .bg-\[\#FDF4E7\],
 .admin-dark main .bg-\[\#FDF3E7\],
-.admin-dark [role="dialog"] .bg-\[\#FDF3E7\] {
-  background-color: #2E2213;
+.admin-dark main .bg-\[\#FDF7EC\],
+.admin-dark [role="dialog"] .bg-\[\#FDF4E7\],
+.admin-dark [role="dialog"] .bg-\[\#FDF3E7\],
+.admin-dark [role="dialog"] .bg-\[\#FDF7EC\] {
+  background-color: #332512;
 }
 
-.admin-dark main .bg-\[\#FCECEE\],
-.admin-dark [role="dialog"] .bg-\[\#FCECEE\] {
-  background-color: #32161A;
+.admin-dark main .border-\[\#F0DCBA\],
+.admin-dark [role="dialog"] .border-\[\#F0DCBA\] {
+  border-color: #5E431E;
 }
 
 .admin-dark main .text-\[\#252525\],
