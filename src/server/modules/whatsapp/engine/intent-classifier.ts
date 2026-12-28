@@ -11,6 +11,7 @@ import {
   parseMoneyCents,
   parsePortugueseNumber,
   similarityScore,
+  tokenize,
 } from './text-utils.js';
 
 export interface ClassificationResult {
@@ -254,16 +255,52 @@ export function classifyMessage(
   }
 
   let matchedCategory: { id: string; name: string } | null = null;
+  let isPureCategoryRequest = false;
+  const stemCat = (w: string) => (w.length >= 4 && w.endsWith('s') ? w.slice(0, -1) : w);
+  const msgContentTokens = tokenize(norm, true).filter(
+    (t) =>
+      ![
+        'ver',
+        'quais',
+        'tem',
+        'mostra',
+        'mostrar',
+        'opcoes',
+        'lista',
+        'sabor',
+        'sabores',
+        'gostaria',
+        'pedir',
+      ].includes(t)
+  );
+
   for (const cat of knowledge.categories) {
     const cNorm = normalizeText(cat.name);
-    if (norm.includes(cNorm) || (cNorm.endsWith('s') && norm.includes(cNorm.slice(0, -1)))) {
+    const cTokens = tokenize(cat.name, true);
+    if (cTokens.length === 0) continue;
+
+    const exactOrSingular =
+      norm.includes(cNorm) ||
+      (cNorm.endsWith('s') && norm.includes(cNorm.slice(0, -1))) ||
+      cTokens.every((ct) => msgContentTokens.some((mt) => stemCat(mt) === stemCat(ct)));
+
+    if (exactOrSingular) {
       matchedCategory = { id: cat.id, name: cat.name };
+      // Se todos os tokens relevantes da mensagem pertencem ao nome da categoria (ex: "quero uma batata recheada"),
+      // o cliente está pedindo a categoria sem sabor definido — mostrar opções da categoria!
+      const leftoverTokens = msgContentTokens.filter(
+        (mt) => !cTokens.some((ct) => stemCat(mt) === stemCat(ct))
+      );
+      if (leftoverTokens.length === 0 && msgContentTokens.length > 0) {
+        isPureCategoryRequest = true;
+      }
       break;
     }
   }
   if (
     matchedCategory &&
-    /\b(?:ver|quais|tem|mostra|mostrar|opcoes|lista|quero\s+ver)\b/.test(norm)
+    (isPureCategoryRequest ||
+      /\b(?:ver|quais|tem|mostra|mostrar|opcoes|lista|quero\s+ver|sabores?)\b/.test(norm))
   ) {
     intents.push('query_category');
   }

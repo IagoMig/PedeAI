@@ -529,15 +529,29 @@ export async function runConversationEngine(
     return finishTurn();
   }
 
-  // F) Consulta de categoria específica (ex: "Quero ver as bebidas")
+  // F) Consulta de categoria específica (ex: "Quero ver as bebidas" ou "Quero uma batata recheada")
   if (cls.primaryIntent === 'query_category' && cls.matchedCategory) {
     const catProducts = knowledge.activeProducts.filter((p) => p.categoryId === cls.matchedCategory!.id);
     if (catProducts.length === 0) {
       replies.push(`No momento não temos itens disponíveis em *${cls.matchedCategory.name}*.`);
     } else {
-      state = 'BROWSING';
+      state = 'CLARIFYING_PRODUCT';
+      memory.pendingClarification = {
+        kind: 'category_selection',
+        originalQuery: cls.matchedCategory.name,
+        candidates: catProducts.slice(0, 20).map((p) => ({
+          productId: p.id,
+          productName: p.name,
+          priceCents: p.priceCents,
+          quantity: 1,
+          modifierIds: [],
+          modifierNames: [],
+          removedIngredients: [],
+          notes: null,
+        })),
+      };
       const list = catProducts
-        .slice(0, 12)
+        .slice(0, 15)
         .map((p) => `• *${p.name}* — ${formatBRL(p.priceCents)}${p.description ? `\n  _${p.description}_` : ''}`)
         .join('\n');
       replies.push(`Em *${cls.matchedCategory.name}*, temos disponíveis:\n\n${list}\n\nQual você gostaria de adicionar?`);

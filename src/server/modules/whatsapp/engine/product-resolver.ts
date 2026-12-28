@@ -103,10 +103,28 @@ export function extractVariant(
   return product.variants.find((v) => v.isDefault) ?? null;
 }
 
+function stemPt(token: string): string {
+  if (token.length >= 5 && token.endsWith('es')) return token.slice(0, -2);
+  if (token.length >= 4 && token.endsWith('s')) return token.slice(0, -1);
+  return token;
+}
+
+function tokenMatches(qt: string, target: string): boolean {
+  if (qt === target) return true;
+  const qStem = stemPt(qt);
+  const tStem = stemPt(target);
+  if (qStem === tStem) return true;
+  if (qt.length >= 3 && target.startsWith(qt)) return true;
+  if (qStem.length >= 4 && tStem.startsWith(qStem)) return true;
+  if (target.length >= 4 && qt.length >= 4 && similarityScore(qt, target) >= 0.78) return true;
+  return false;
+}
+
 function stripModifierPhrasesForProductSearch(normClause: string): string {
   return normClause
     .replace(/\b(?:sem|retira(?:r)?|tira(?:r)?)\s+[a-z]+(?:\s+[a-z]+)?/gi, ' ')
-    .replace(/\b(?:com|adicional\s+de)\s+[a-z]+\s*(?:extra|adicional)?/gi, ' ')
+    // Só remove "com X extra/adicional" ou "adicional de X" — NUNCA remove "com bacon" / "com gas" de nomes de produtos!
+    .replace(/\b(?:com\s+[a-z]+\s+(?:extra|adicional)|adicional\s+de\s+[a-z]+)/gi, ' ')
     .replace(/\b(extra|adicional|por\s+favor|pfv|pf|pra\s+entrega|para\s+entrega|retirada|no\s+pix|pix|dinheiro|cartao)\b/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -123,6 +141,7 @@ function scoreProductCandidate(queryNorm: string, product: ProductRecord): numbe
   const pNorm = normalizeText(product.name);
   const pCompact = compactText(product.name);
   const pTokens = tokenize(product.name, true);
+  const catTokens = product.categoryName ? tokenize(product.categoryName, true) : [];
 
   let best = 0;
 
@@ -146,48 +165,57 @@ function scoreProductCandidate(queryNorm: string, product: ProductRecord): numbe
     }
   }
 
-  // 3. Correspondência por tokens (ex: "coca zero" -> "Coca-Cola Zero", "batata grande" -> "Batata Frita")
+  // 3. Correspondência por tokens — considera tanto o nome do produto quanto "<categoria> + <sabor>"
+  // Ex: "batata de brocolis com bacon" -> categoria "Batatas Recheadas" + produto "Brócolis com Bacon e Alho Poró"
   if (qTokens.length > 0 && pTokens.length > 0) {
-    let matchedQTokens = 0;
+    const effectiveQTokens = qTokens.filter(
+      (qt) =>
+        qt.length >= 2 &&
+        !(product.variants.length > 0 && Object.values(SIZE_ALIASES).some((arr) => arr.includes(qt)))
+    );
+
+    let matchedProdQTokens = 0;
+    let matchedCatOnlyQTokens = 0;
     let matchedPTokens = 0;
 
-    for (const qt of qTokens) {
-      if (qt.length < 2) continue;
-      // Ignorar palavras de tamanho ao calcular match do nome base se produto tem variantes
-      const isSizeWord = Object.values(SIZE_ALIASES).some((arr) => arr.includes(qt));
-      if (isSizeWord && product.variants.length > 0) continue;
-
-      const hit = pTokens.some(
-        (pt) =>
-          pt === qt ||
-          (qt.length >= 3 && pt.startsWith(qt)) ||
-          (pt.length >= 4 && qt.length >= 4 && similarityScore(qt, pt) >= 0.78)
-      );
-      if (hit) matchedQTokens += 1;
+    for (const qt of effectiveQTokens) {
+      const hitProd = pTokens.some((pt) => tokenMatches(qt, pt));
+      if (hitProd) {
+        matchedProdQTokens += 1;
+      } else if (catTokens.length > 0 && catTokens.some((ct) => tokenMatches(qt, ct))) {
+        matchedCatOnlyQTokens += 1;
+      }
     }
 
     for (const pt of pTokens) {
       if (pt.length < 2) continue;
-      const hit = qTokens.some(
-        (qt) =>
-          qt === pt ||
-          (qt.length >= 3 && pt.startsWith(qt)) ||
-          (pt.length >= 4 && qt.length >= 4 && similarityScore(qt, pt) >= 0.78)
-      );
-      if (hit) matchedPTokens += 1;
+      if (effectiveQTokens.some((qt) => tokenMatches(qt, pt))) {
+        matchedPTokens += 1;
+      }
     }
 
-    const effectiveQCount = qTokens.filter(
-      (qt) => !(product.variants.length > 0 && Object.values(SIZE_ALIASES).some((arr) => arr.includes(qt)))
-    ).length;
+    const totalMatchedQ = matchedProdQTokens + matchedCatOnlyQTokens;
+    const effectiveQCount = effectiveQTokens.length;
 
-    if (matchedQTokens > 0 && effectiveQCount > 0) {
-      const qCoverage = matchedQTokens / effectiveQCount;
+    if (matchedProdQTokens > 0 && effectiveQCount > 0) {
+      const qCoverage = totalMatchedQ / effectiveQCount;
       const pCoverage = matchedPTokens / pTokens.length;
-      const tokenScore = qCoverage * 0.65 + pCoverage * 0.35;
-      // Se o cliente escreveu apenas um subconjunto (ex: "bacon"), pCoverage fica menor (0.5 vs 0.33),
-      // permitindo detectar ambiguidade entre X-Bacon, X-Bacon Especial e X-Bacon Duplo!
-      best = Math.max(best, Math.min(0.92, tokenScore));
+
+      // Caso especial: cliente informou categoria + sabor (ex: "batata de brocolis com bacon" / "pizza de calabresa")
+      if (matchedCatOnlyQTokens > 0 && qCoverage >= 0.8) {
+        const flavorTokensCount = Math.max(1, effectiveQCount - matchedCatOnlyQTokens);
+        const flavorCoverage = matchedProdQTokens / flavorTokensCount;
+        const catFlavorScore = Math.min(0.95, 0.72 + flavorCoverage * 0.18 + pCoverage * 0.08);
+        best = Math.max(best, catFlavorScore);
+      } else {
+        let tokenScore = qCoverage * 0.65 + pCoverage * 0.35;
+        // Proteção contra qualificador conflitante:
+        // Ex: "batata recheada" NÃO deve casar com "Batata Frita" ou "Batata Tornado" (onde "recheada" não existe!)
+        if (effectiveQCount >= 2 && totalMatchedQ < effectiveQCount && matchedProdQTokens === 1) {
+          tokenScore *= 0.65;
+        }
+        best = Math.max(best, Math.min(0.92, tokenScore));
+      }
     }
   }
 

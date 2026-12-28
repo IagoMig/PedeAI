@@ -856,4 +856,67 @@ describe('PedeAí Atendente Inteligente de WhatsApp — Cenários Obrigatórios 
       ])
     );
   });
+
+  it('Categoria + Sabor ("batata de brocolis com bacon") e pedido de categoria ("batata recheada") sem confundir com Batata Frita', async () => {
+    // Criar categoria "Batatas Recheadas" com sabor "Brócolis com Bacon e Alho Poró"
+    const prodBrocolisId = await testDb.withSystemTx(async (tx) => {
+      const menuId = (
+        await tx.query<{ id: string }>(`SELECT id FROM public.menus WHERE tenant_id = $1 LIMIT 1`, [tenantAId])
+      ).rows[0].id;
+      const cat = (
+        await tx.query<{ id: string }>(
+          `INSERT INTO public.menu_categories (tenant_id, menu_id, name, sort_order) VALUES ($1, $2, 'Batatas Recheadas', 10) RETURNING id`,
+          [tenantAId, menuId]
+        )
+      ).rows[0].id;
+      const p = (
+        await tx.query<{ id: string }>(
+          `INSERT INTO public.products (tenant_id, category_id, name, price_cents, availability_status)
+           VALUES ($1, $2, 'Brócolis com Bacon e Alho Poró', 3490, 'active') RETURNING id`,
+          [tenantAId, cat]
+        )
+      ).rows[0].id;
+      return p;
+    });
+
+    // 1. "quero uma batata de brocolis com bacon" -> resolve exatamente para "Brócolis com Bacon e Alho Poró"
+    const conv1 = await createConv('11910000016', 'Cliente Batata 1');
+    const res1 = await testDb.withSystemTx(async (tx) => {
+      const out = await runConversationEngine(tx, {
+        tenantId: tenantAId,
+        conversationId: conv1,
+        customerPhone: '11910000016',
+        customerName: 'Cliente Batata 1',
+        messageText: 'quero uma batata de brocolis com bacon',
+        channel: 'whatsapp',
+      });
+      const sess = (
+        await tx.query<{ draft_cart: { items: Array<{ productId: string; productName: string }> } }>(
+          'SELECT draft_cart FROM public.bot_sessions WHERE conversation_id = $1',
+          [conv1]
+        )
+      ).rows[0];
+      return { out, items: sess.draft_cart.items };
+    });
+
+    expect(res1.items).toHaveLength(1);
+    expect(res1.items[0].productId).toBe(prodBrocolisId);
+
+    // 2. "quero uma batata recheada" -> NÃO confunde com Batata Frita; mostra os sabores de Batatas Recheadas!
+    const conv2 = await createConv('11910000017', 'Cliente Batata 2');
+    const res2 = await testDb.withSystemTx((tx) =>
+      runConversationEngine(tx, {
+        tenantId: tenantAId,
+        conversationId: conv2,
+        customerPhone: '11910000017',
+        customerName: 'Cliente Batata 2',
+        messageText: 'quero uma batata recheada',
+        channel: 'whatsapp',
+      })
+    );
+
+    expect(res2.replies[0]).toMatch(/Batatas Recheadas/i);
+    expect(res2.replies[0]).toMatch(/Brócolis com Bacon e Alho Poró/i);
+    expect(res2.replies[0]).not.toMatch(/Adicionei.*Batata Frita/i);
+  });
 });
