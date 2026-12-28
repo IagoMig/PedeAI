@@ -14,6 +14,11 @@ workflows:
           cd apps/mobile-admin/ios/App
           # Remove referências de Pods_App.framework para compilar 100% puro UIKit + WebKit (zero crash no Sideloadly!)
           pod deintegrate || true
+          # Satisfaz recursos herdados do pbxproj sem depender do Capacitor
+          mkdir -p App/public
+          cp ../../www/index.html App/public/index.html
+          cp ../../capacitor.config.json App/capacitor.config.json
+          echo '<?xml version="1.0" encoding="utf-8"?><widget id="com.pedeai.gestor" version="1.0.0"></widget>' > App/config.xml
       - name: Compilar aplicativo iOS 100% nativo Swift (UIKit + WKWebView)
         script: |
           cd apps/mobile-admin/ios/App
