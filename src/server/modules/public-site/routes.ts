@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { db } from '../../db/index.js';
 import { eventBus } from '../../lib/events.js';
 import { calculateOrderTotals, createPersistedOrder, HttpError } from '../orders/order-engine.js';
+import { calculateKmDeliveryFee, extractDeliveryKmConfig } from '../delivery/km-pricing.js';
 import { isStoreOpenNow, normalizePhone } from '../../../shared/utils.js';
 
 export const publicSiteRouter = Router();
@@ -161,10 +162,14 @@ publicSiteRouter.get('/stores/:slug', async (req, res, next) => {
         )
       ).rows;
 
+      const kmCfg = extractDeliveryKmConfig(rest.settings);
       return {
         restaurant: {
           ...rest,
           isOpenNow: isStoreOpenNow(rest.business_hours, rest.is_open_override),
+          deliveryKmConfig: kmCfg
+            ? { enabled: true, maxRadiusKm: kmCfg.maxRadiusKm, tiers: kmCfg.tiers }
+            : { enabled: false, maxRadiusKm: 0, tiers: [] },
         },
         categories,
         products,
@@ -174,6 +179,50 @@ publicSiteRouter.get('/stores/:slug', async (req, res, next) => {
 
     res.setHeader('Cache-Control', 'public, max-age=10, s-maxage=20, stale-while-revalidate=60');
     res.json(data);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Estimar taxa de entrega por KM no cardápio público (CEP / Rua / Bairro)
+publicSiteRouter.post('/stores/:slug/estimate-km-delivery', async (req, res, next) => {
+  try {
+    const found = await resolvePublicRestaurantBySlug(req.params.slug);
+    if (!found) {
+      res.status(404).json({ error: 'Restaurante não encontrado.' });
+      return;
+    }
+    const body = z
+      .object({
+        postalCode: z.string().optional().nullable(),
+        street: z.string().optional().nullable(),
+        number: z.string().optional().nullable(),
+        neighborhood: z.string().optional().nullable(),
+      })
+      .parse(req.body ?? {});
+
+    const rest = await db.withPublicStoreTx(found.id, async (tx) => {
+      return (
+        await tx.query<{ settings: Record<string, unknown> | null; city: string | null; state: string | null }>(
+          'SELECT settings, city, state FROM public.restaurants WHERE id = $1 LIMIT 1',
+          [found.id]
+        )
+      ).rows[0];
+    });
+    const kmCfg = extractDeliveryKmConfig(rest?.settings);
+    if (!kmCfg) {
+      res.json({ enabled: false, deliverable: false });
+      return;
+    }
+    const result = await calculateKmDeliveryFee(kmCfg, {
+      postalCode: body.postalCode,
+      street: body.street,
+      number: body.number,
+      neighborhood: body.neighborhood,
+      city: rest?.city,
+      state: rest?.state || 'SP',
+    });
+    res.json({ enabled: true, ...result });
   } catch (err) {
     next(err);
   }
@@ -191,6 +240,15 @@ const cartCalcSchema = z.object({
   ),
   fulfillmentType: z.enum(['delivery', 'pickup', 'dine_in']).default('delivery'),
   neighborhood: z.string().optional().nullable(),
+  deliveryAddress: z
+    .object({
+      postalCode: z.string().optional().nullable(),
+      street: z.string().optional().nullable(),
+      number: z.string().optional().nullable(),
+      neighborhood: z.string().optional().nullable(),
+    })
+    .optional()
+    .nullable(),
   couponCode: z.string().optional().nullable(),
   customerPhone: z.string().optional().nullable(),
 });
@@ -211,6 +269,7 @@ publicSiteRouter.post('/stores/:slug/cart/calculate', async (req, res, next) => 
         fulfillmentType: body.fulfillmentType,
         channel: body.fulfillmentType === 'dine_in' ? 'qr_code' : 'online_store',
         neighborhood: body.neighborhood,
+        deliveryAddress: body.deliveryAddress,
         couponCode: body.couponCode,
         customerPhone: body.customerPhone,
       });

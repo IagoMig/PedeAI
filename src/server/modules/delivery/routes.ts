@@ -3,9 +3,154 @@ import { z } from 'zod';
 import { db } from '../../db/index.js';
 import { requirePermission, requireTenant } from '../auth/middleware.js';
 import { lookupNeighborhoodsByCity } from '../../integrations/adapters/index.js';
+import {
+  calculateKmDeliveryFee,
+  extractDeliveryKmConfig,
+  geocodeBrazilAddress,
+} from './km-pricing.js';
 
 export const deliveryRouter = Router();
 deliveryRouter.use(requireTenant);
+
+// Configuração de cálculo de entrega por KM (salva em restaurants.settings.deliveryKmConfig)
+deliveryRouter.get('/delivery/km-config', requirePermission('orders.view'), async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.activeTenantId!;
+    const userId = req.auth!.userId;
+    const row = await db.withTenantTx({ userId, tenantId }, async (tx) => {
+      return (
+        await tx.query<{
+          settings: Record<string, unknown>;
+          address_line: string | null;
+          neighborhood: string | null;
+          city: string | null;
+          state: string | null;
+          postal_code: string | null;
+        }>(
+          'SELECT settings, address_line, neighborhood, city, state, postal_code FROM public.restaurants WHERE id = $1 LIMIT 1',
+          [tenantId]
+        )
+      ).rows[0];
+    });
+    res.json({
+      config: (row?.settings as any)?.deliveryKmConfig ?? null,
+      restaurantAddress: row
+        ? [row.address_line, row.neighborhood, row.city, row.state].filter(Boolean).join(', ')
+        : '',
+      restaurantPostalCode: row?.postal_code ?? '',
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+deliveryRouter.put('/delivery/km-config', requirePermission('settings.manage'), async (req, res, next) => {
+  try {
+    const body = z
+      .object({
+        enabled: z.boolean(),
+        originAddress: z.string().min(3).max(250),
+        originPostalCode: z.string().max(15).optional().nullable(),
+        originLat: z.number().optional().nullable(),
+        originLng: z.number().optional().nullable(),
+        maxRadiusKm: z.number().min(1).max(100).default(14),
+        tiers: z
+          .array(
+            z.object({
+              maxKm: z.number().min(1).max(100),
+              feeCents: z.number().int().min(0),
+            })
+          )
+          .min(1),
+      })
+      .parse(req.body);
+
+    let lat = body.originLat ?? null;
+    let lng = body.originLng ?? null;
+    if (lat === null || lng === null) {
+      const geo = await geocodeBrazilAddress({
+        street: body.originAddress,
+        postalCode: body.originPostalCode ?? undefined,
+      });
+      if (!geo) {
+        res.status(400).json({
+          error: 'Não foi possível localizar as coordenadas do endereço da loja. Informe o endereço completo com cidade/UF ou CEP.',
+        });
+        return;
+      }
+      lat = geo.lat;
+      lng = geo.lng;
+    }
+
+    const sortedTiers = [...body.tiers].sort((a, b) => a.maxKm - b.maxKm);
+    const savedConfig = {
+      enabled: body.enabled,
+      originAddress: body.originAddress.trim(),
+      originPostalCode: body.originPostalCode?.trim() || undefined,
+      originLat: lat,
+      originLng: lng,
+      maxRadiusKm: body.maxRadiusKm,
+      tiers: sortedTiers,
+    };
+
+    const tenantId = req.auth!.activeTenantId!;
+    const userId = req.auth!.userId;
+    await db.withTenantTx({ userId, tenantId }, async (tx) => {
+      const cur = (
+        await tx.query<{ settings: Record<string, unknown> }>(
+          'SELECT settings FROM public.restaurants WHERE id = $1 LIMIT 1',
+          [tenantId]
+        )
+      ).rows[0];
+      const merged = { ...(cur?.settings || {}), deliveryKmConfig: savedConfig };
+      await tx.query(
+        'UPDATE public.restaurants SET settings = $1::jsonb, updated_at = now() WHERE id = $2',
+        [JSON.stringify(merged), tenantId]
+      );
+    });
+
+    res.json({ ok: true, config: savedConfig });
+  } catch (err) {
+    next(err);
+  }
+});
+
+deliveryRouter.post('/delivery/km-simulate', requirePermission('orders.view'), async (req, res, next) => {
+  try {
+    const body = z
+      .object({
+        postalCode: z.string().optional(),
+        street: z.string().optional(),
+        neighborhood: z.string().optional(),
+        city: z.string().optional(),
+        state: z.string().optional(),
+      })
+      .parse(req.body ?? {});
+    const tenantId = req.auth!.activeTenantId!;
+    const userId = req.auth!.userId;
+    const rest = await db.withTenantTx({ userId, tenantId }, async (tx) => {
+      return (
+        await tx.query<{ settings: Record<string, unknown>; city: string | null; state: string | null }>(
+          'SELECT settings, city, state FROM public.restaurants WHERE id = $1 LIMIT 1',
+          [tenantId]
+        )
+      ).rows[0];
+    });
+    const kmConfig = extractDeliveryKmConfig(rest?.settings);
+    if (!kmConfig) {
+      res.status(400).json({ error: 'Cálculo por KM não está ativado ainda.' });
+      return;
+    }
+    const result = await calculateKmDeliveryFee(kmConfig, {
+      ...body,
+      city: body.city || rest?.city || undefined,
+      state: body.state || rest?.state || 'SP',
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Consulta rápida dos bairros de uma cidade (sem gravar ainda, útil para preview no onboarding)
 deliveryRouter.get('/delivery/lookup-city', async (req, res, next) => {

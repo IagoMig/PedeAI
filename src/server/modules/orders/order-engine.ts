@@ -3,6 +3,7 @@ import type { DbClient } from '../../db/index.js';
 import { eventBus } from '../../lib/events.js';
 import { logger } from '../../lib/logger.js';
 import { normalizePhone } from '../../../shared/utils.js';
+import { calculateKmDeliveryFee, extractDeliveryKmConfig } from '../delivery/km-pricing.js';
 
 export interface OrderItemInput {
   productId: string;
@@ -28,6 +29,14 @@ export interface OrderCalculationInput {
     | 'manual'
     | 'marketplace';
   neighborhood?: string | null;
+  deliveryAddress?: {
+    postalCode?: string | null;
+    street?: string | null;
+    number?: string | null;
+    neighborhood?: string | null;
+    city?: string | null;
+    state?: string | null;
+  } | null;
   couponCode?: string | null;
   customerPhone?: string | null;
   manualDiscountCents?: number;
@@ -64,6 +73,8 @@ export interface CalculatedCart {
   totalCents: number;
   appliedCoupon: { id: string; code: string; discountType: string; discountCents: number } | null;
   estimatedMinutes: number;
+  distanceKm?: number;
+  billedKm?: number;
   warnings: string[];
 }
 
@@ -79,8 +90,11 @@ export async function calculateOrderTotals(
     packaging_fee_cents: number;
     service_fee_bps: number;
     prep_time_minutes: number;
+    settings: Record<string, unknown> | null;
+    city: string | null;
+    state: string | null;
   }>(
-    `SELECT packaging_fee_cents, service_fee_bps, prep_time_minutes
+    `SELECT packaging_fee_cents, service_fee_bps, prep_time_minutes, settings, city, state
        FROM public.restaurants
       WHERE id = $1 LIMIT 1`,
     [input.tenantId]
@@ -270,39 +284,63 @@ export async function calculateOrderTotals(
     }
   }
 
-  // Calcular taxa de entrega e pedido mínimo por bairro
+  // Calcular taxa de entrega: por KM (se ativado na loja) ou por bairro
   let deliveryFeeCents = 0;
   let estimatedMinutes = rest.prep_time_minutes;
+  let distanceKm: number | undefined;
+  let billedKm: number | undefined;
   const warnings: string[] = [];
 
   if (input.fulfillmentType === 'delivery') {
-    if (!input.neighborhood || !input.neighborhood.trim()) {
-      throw new HttpError(400, 'Informe o bairro para entrega.');
-    }
-    const zoneRes = await tx.query<{
-      fee_cents: number;
-      min_order_cents: number;
-      estimated_minutes: number;
-      is_active: boolean;
-    }>(
-      `SELECT fee_cents, min_order_cents, estimated_minutes, is_active
-         FROM public.delivery_zones
-        WHERE tenant_id = $1 AND lower(neighborhood) = lower($2)
-        LIMIT 1`,
-      [input.tenantId, input.neighborhood.trim()]
-    );
-    const zone = zoneRes.rows[0];
-    if (!zone || !zone.is_active) {
-      throw new HttpError(400, `Ainda não realizamos entregas no bairro "${input.neighborhood}".`);
-    }
-    if (subtotalCents < zone.min_order_cents) {
-      throw new HttpError(
-        400,
-        `Pedido mínimo para ${input.neighborhood} é R$ ${(zone.min_order_cents / 100).toFixed(2).replace('.', ',')}.`
+    const kmConfig = extractDeliveryKmConfig(rest.settings);
+    if (kmConfig) {
+      const dest = {
+        postalCode: input.deliveryAddress?.postalCode ?? null,
+        street: input.deliveryAddress?.street ?? null,
+        number: input.deliveryAddress?.number ?? null,
+        neighborhood: input.deliveryAddress?.neighborhood || input.neighborhood || null,
+        city: input.deliveryAddress?.city || rest.city || null,
+        state: input.deliveryAddress?.state || rest.state || 'SP',
+      };
+      if (!dest.postalCode && !dest.street && !dest.neighborhood) {
+        throw new HttpError(400, 'Informe seu CEP, rua ou bairro para calcular a taxa de entrega por km.');
+      }
+      const kmEst = await calculateKmDeliveryFee(kmConfig, dest);
+      if (!kmEst.deliverable) {
+        throw new HttpError(400, kmEst.reason || 'Endereço fora da área de entrega.');
+      }
+      deliveryFeeCents = kmEst.feeCents;
+      distanceKm = kmEst.distanceKm;
+      billedKm = kmEst.billedKm;
+    } else {
+      if (!input.neighborhood || !input.neighborhood.trim()) {
+        throw new HttpError(400, 'Informe o bairro para entrega.');
+      }
+      const zoneRes = await tx.query<{
+        fee_cents: number;
+        min_order_cents: number;
+        estimated_minutes: number;
+        is_active: boolean;
+      }>(
+        `SELECT fee_cents, min_order_cents, estimated_minutes, is_active
+           FROM public.delivery_zones
+          WHERE tenant_id = $1 AND lower(neighborhood) = lower($2)
+          LIMIT 1`,
+        [input.tenantId, input.neighborhood.trim()]
       );
+      const zone = zoneRes.rows[0];
+      if (!zone || !zone.is_active) {
+        throw new HttpError(400, `Ainda não realizamos entregas no bairro "${input.neighborhood}".`);
+      }
+      if (subtotalCents < zone.min_order_cents) {
+        throw new HttpError(
+          400,
+          `Pedido mínimo para ${input.neighborhood} é R$ ${(zone.min_order_cents / 100).toFixed(2).replace('.', ',')}.`
+        );
+      }
+      deliveryFeeCents = zone.fee_cents;
+      estimatedMinutes = Math.max(rest.prep_time_minutes, zone.estimated_minutes);
     }
-    deliveryFeeCents = zone.fee_cents;
-    estimatedMinutes = Math.max(rest.prep_time_minutes, zone.estimated_minutes);
   }
 
   // Validar cupom no backend
@@ -456,6 +494,8 @@ export async function calculateOrderTotals(
     totalCents,
     appliedCoupon,
     estimatedMinutes,
+    distanceKm,
+    billedKm,
     warnings,
   };
 }

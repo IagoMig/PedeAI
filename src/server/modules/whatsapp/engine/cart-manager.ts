@@ -70,7 +70,26 @@ export function resolveDefaultRequiredModifiersForProduct(product: ProductRecord
   return picked;
 }
 
-export function addOrMergeCartItem(cart: DraftCart, newItem: DraftCartItem): DraftCart {
+export function addOrMergeCartItem(
+  cart: DraftCart,
+  newItem: DraftCartItem,
+  options?: { splitUnits?: boolean }
+): DraftCart {
+  if (options?.splitUnits && newItem.quantity > 1 && newItem.modifierIds.length === 0) {
+    const count = Math.min(10, newItem.quantity);
+    for (let i = 0; i < count; i++) {
+      cart.items.push({
+        ...newItem,
+        quantity: 1,
+        modifierIds: [...newItem.modifierIds],
+        modifierNames: [...newItem.modifierNames],
+        removedIngredients: [...newItem.removedIngredients],
+      });
+    }
+    cart.awaitingConfirmation = false;
+    return cart;
+  }
+
   const modKey = [...newItem.modifierIds].sort().join(',');
   const remKey = [...newItem.removedIngredients].sort().join(',');
   const existing = cart.items.find(
@@ -82,7 +101,7 @@ export function addOrMergeCartItem(cart: DraftCart, newItem: DraftCartItem): Dra
       (it.notes ?? '') === (newItem.notes ?? '')
   );
 
-  if (existing) {
+  if (existing && !options?.splitUnits) {
     existing.quantity = Math.min(20, existing.quantity + newItem.quantity);
   } else {
     cart.items.push({ ...newItem, quantity: Math.min(20, Math.max(1, newItem.quantity)) });
@@ -147,9 +166,10 @@ export async function calculateCartOnBackend(
     };
   });
 
-  // Se fulfillment ainda não foi definido, calcular subtotal como pickup para não falhar na validação de bairro
+  // Se fulfillment ainda não foi definido, calcular subtotal como pickup para não falhar na validação de bairro/km
+  const hasDeliveryDest = Boolean(cart.neighborhood || cart.address?.street || cart.address?.postalCode);
   const effectiveFulfillment =
-    cart.fulfillmentType === 'delivery' && cart.neighborhood ? 'delivery' : 'pickup';
+    cart.fulfillmentType === 'delivery' && hasDeliveryDest ? 'delivery' : 'pickup';
 
   return calculateOrderTotals(tx, {
     tenantId,
@@ -157,6 +177,17 @@ export async function calculateCartOnBackend(
     fulfillmentType: effectiveFulfillment,
     channel: 'whatsapp_ai',
     neighborhood: effectiveFulfillment === 'delivery' ? cart.neighborhood : null,
+    deliveryAddress:
+      effectiveFulfillment === 'delivery'
+        ? {
+            postalCode: cart.address?.postalCode ?? null,
+            street: cart.address?.street ?? null,
+            number: cart.address?.number ?? null,
+            neighborhood: cart.address?.neighborhood || cart.neighborhood || null,
+            city: knowledge.city,
+            state: knowledge.state,
+          }
+        : null,
     couponCode: cart.couponCode,
     customerPhone,
   });

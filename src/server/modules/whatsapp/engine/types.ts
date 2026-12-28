@@ -117,6 +117,15 @@ export interface ConversationMemory {
   upsellAskedSide: boolean;
   askedModifiersForProductIds?: string[];
   pendingModifierProductId?: string | null;
+  askedGroupKeys?: string[];
+  pendingGroupPrompt?: {
+    cartIndex: number;
+    productId: string;
+    productName: string;
+    groupId: string;
+    groupName: string;
+    isRequired: boolean;
+  } | null;
   menuPdfSentAt: string | null;
   recentTurns: Array<{ role: 'customer' | 'bot'; text: string; at: string }>;
 }

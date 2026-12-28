@@ -64,6 +64,8 @@ function createEmptyMemory(): ConversationMemory {
     upsellAskedSide: false,
     askedModifiersForProductIds: [],
     pendingModifierProductId: null,
+    askedGroupKeys: [],
+    pendingGroupPrompt: null,
     menuPdfSentAt: null,
     recentTurns: [],
   };
@@ -84,6 +86,8 @@ function normalizeMemory(raw: Partial<ConversationMemory> | null | undefined): C
       ? raw.askedModifiersForProductIds
       : [],
     pendingModifierProductId: raw?.pendingModifierProductId ?? null,
+    askedGroupKeys: Array.isArray(raw?.askedGroupKeys) ? raw.askedGroupKeys : [],
+    pendingGroupPrompt: raw?.pendingGroupPrompt ?? null,
     menuPdfSentAt: raw?.menuPdfSentAt ?? null,
     recentTurns: Array.isArray(raw?.recentTurns) ? raw.recentTurns.slice(-12) : [],
   };
@@ -325,6 +329,8 @@ export async function runConversationEngine(
     memory.upsellAskedSide = false;
     memory.askedModifiersForProductIds = [];
     memory.pendingModifierProductId = null;
+    memory.askedGroupKeys = [];
+    memory.pendingGroupPrompt = null;
     memory.pendingClarification = null;
     memory.mentionedProductIds = [];
   }
@@ -704,23 +710,31 @@ export async function runConversationEngine(
     }
   }
 
-  // 1.5 Resolver resposta à pergunta de adicionais pendente (ex: "cheddar extra", "sim, bacon", "não")
-  if (memory.pendingModifierProductId && cart.items.length > 0) {
-    const targetIdx = cart.items.findIndex((it) => it.productId === memory.pendingModifierProductId);
-    const targetItem = targetIdx >= 0 ? cart.items[targetIdx] : cart.items[cart.items.length - 1];
+  // 1.5 Resolver resposta à pergunta pendente de escolha obrigatória ou adicional (por item do carrinho!)
+  let justAnsweredGroupPrompt = false;
+  if (memory.pendingGroupPrompt && cart.items.length > 0) {
+    const prompt = memory.pendingGroupPrompt;
+    const targetItem = cart.items[prompt.cartIndex] ?? cart.items[cart.items.length - 1];
     const targetProd = knowledge.activeProducts.find((p) => p.id === targetItem.productId);
-    if (cls.isNegationWord || /\b(?:sem\s+adicional|nenhum|nao\s+quero\s+adicional)\b/.test(norm)) {
-      memory.pendingModifierProductId = null;
-    } else if (targetProd && targetProd.modifiers.length > 0) {
-      const GENERIC_MOD_WORDS = new Set(['extra', 'adicional', 'mais', 'dobro', 'porcao', 'molho']);
-      const matchedMods = targetProd.modifiers.filter((m) => {
+    const groupMods = targetProd
+      ? targetProd.modifiers.filter((m) => m.groupId === prompt.groupId)
+      : [];
+
+    if (!prompt.isRequired && (cls.isNegationWord || /\b(?:sem\s+adicional|nenhum|nao\s+quero\s+adicional)\b/.test(norm))) {
+      memory.pendingGroupPrompt = null;
+      justAnsweredGroupPrompt = true;
+    } else if (groupMods.length > 0) {
+      const GENERIC_MOD_WORDS = new Set(['extra', 'adicional', 'mais', 'dobro', 'porcao', 'molho', 'quero']);
+      const matchedMods = groupMods.filter((m) => {
         const mNorm = normalizeText(m.name);
         if (norm.includes(mNorm)) return true;
+        if (prompt.isRequired && /\bnao\b/.test(norm) && /\bnao\b/.test(mNorm)) return true;
         const distinctWords = mNorm
           .split(/\s+/)
           .filter((w) => w.length >= 4 && !GENERIC_MOD_WORDS.has(w));
         return distinctWords.length > 0 && distinctWords.every((w) => norm.includes(w));
       });
+
       const removed = extractRemovedIngredients(norm);
       const updates: string[] = [];
       if (removed.length > 0 && knowledge.settings.allowFreeNotes) {
@@ -737,21 +751,40 @@ export async function runConversationEngine(
           if (!targetItem.modifierIds.includes(m.id)) {
             targetItem.modifierIds.push(m.id);
             targetItem.modifierNames.push(m.name);
-            updates.push(`+${m.name}${m.priceCents > 0 ? ` (${formatBRL(m.priceCents)})` : ''}`);
+            updates.push(
+              prompt.isRequired
+                ? m.name
+                : `+${m.name}${m.priceCents > 0 ? ` (${formatBRL(m.priceCents)})` : ''}`
+            );
           }
         }
       }
-      memory.pendingModifierProductId = null;
+
       if (updates.length > 0) {
+        memory.pendingGroupPrompt = null;
+        justAnsweredGroupPrompt = true;
         cart.awaitingConfirmation = false;
         confirmationToken = null;
         mutatedAnything = true;
-        addedItemsThisTurn = true;
         memory.fallbackCount = 0;
         feedbackNotes.push(`Atualizei *${targetItem.productName}* com: ${updates.join(' e ')}.`);
+      } else if (prompt.isRequired) {
+        // Grupo obrigatório não respondido -> repetir opções de escolha claramente
+        const optList = groupMods
+          .slice(0, 12)
+          .map((m) => `• *${m.name}*${m.priceCents > 0 ? ` (+${formatBRL(m.priceCents)})` : ''}`)
+          .join('\n');
+        replies.push(
+          `Para *${targetItem.productName}*, preciso que você escolha uma opção de *${prompt.groupName}*:\n${optList}`
+        );
+        return finishTurn();
+      } else {
+        memory.pendingGroupPrompt = null;
+        justAnsweredGroupPrompt = true;
       }
     } else {
-      memory.pendingModifierProductId = null;
+      memory.pendingGroupPrompt = null;
+      justAnsweredGroupPrompt = true;
     }
   }
 
@@ -872,18 +905,22 @@ export async function runConversationEngine(
 
       const resolved = resolveProductFromClause(remainder, knowledge);
       if (resolved.status === 'matched' && resolved.product) {
-        addOrMergeCartItem(cart, {
-          productId: resolved.product.id,
-          productName: resolved.product.name,
-          variantId: resolved.variant?.id ?? null,
-          variantName: resolved.variant?.name ?? null,
-          quantity,
-          unitPriceCents: resolved.variant?.priceCents ?? resolved.product.priceCents,
-          modifierIds: resolved.modifiers.map((m) => m.id),
-          modifierNames: resolved.modifiers.map((m) => m.name),
-          removedIngredients: resolved.removedIngredients,
-          notes: resolved.notes,
-        });
+        addOrMergeCartItem(
+          cart,
+          {
+            productId: resolved.product.id,
+            productName: resolved.product.name,
+            variantId: resolved.variant?.id ?? null,
+            variantName: resolved.variant?.name ?? null,
+            quantity,
+            unitPriceCents: resolved.variant?.priceCents ?? resolved.product.priceCents,
+            modifierIds: resolved.modifiers.map((m) => m.id),
+            modifierNames: resolved.modifiers.map((m) => m.name),
+            removedIngredients: resolved.removedIngredients,
+            notes: resolved.notes,
+          },
+          { splitUnits: resolved.product.modifiers.some((m) => m.isRequired) }
+        );
         confirmationToken = null;
         mutatedAnything = true;
         addedItemsThisTurn = true;
@@ -1133,29 +1170,90 @@ export async function runConversationEngine(
     return finishTurn();
   }
 
-  // Tem itens no carrinho -> se acabou de adicionar item que possui adicionais cadastrados
-  // e o cliente ainda não escolheu adicionais para ele, perguntar se deseja algum adicional!
-  if (addedItemsThisTurn && !cls.fulfillmentType && !cls.paymentMethod && !cls.address && !cart.fulfillmentType) {
-    const askedIds = memory.askedModifiersForProductIds ?? [];
-    const itemNeedingModAsk = cart.items.find((it) => {
-      if (it.modifierIds.length > 0 || askedIds.includes(it.productId)) return false;
+  // Tem itens no carrinho -> verificar para CADA item do carrinho se falta escolha obrigatória
+  // (ex: "Escolha seu queijo") ou pergunta de adicionais opcionais (ex: "Adicionais")!
+  if (
+    (addedItemsThisTurn || justAnsweredGroupPrompt) &&
+    !cls.fulfillmentType &&
+    !cls.paymentMethod &&
+    !cls.address &&
+    !cart.fulfillmentType
+  ) {
+    const askedKeys = memory.askedGroupKeys ?? [];
+    for (let idx = 0; idx < cart.items.length; idx++) {
+      const it = cart.items[idx];
       const prod = knowledge.activeProducts.find((p) => p.id === it.productId);
-      return Boolean(prod && prod.modifiers.length > 0);
-    });
-    if (itemNeedingModAsk) {
-      const prod = knowledge.activeProducts.find((p) => p.id === itemNeedingModAsk.productId)!;
-      memory.askedModifiersForProductIds = [...askedIds, prod.id];
-      memory.pendingModifierProductId = prod.id;
-      state = 'BUILDING_CART';
-      const lead = feedbackNotes.join(' ') || buildItemAddedLead(knowledge, memory);
-      const modList = prod.modifiers
-        .slice(0, 10)
-        .map((m) => `• *${m.name}*${m.priceCents > 0 ? ` (+${formatBRL(m.priceCents)})` : ' (grátis)'}`)
-        .join('\n');
-      replies.push(
-        `${lead}\n\nDeseja algum *adicional* para *${prod.name}*?\n${modList}\n\n(Se não quiser adicional, responda *não* ou *sem adicional*.)`
+      if (!prod || prod.modifiers.length === 0) continue;
+
+      // Agrupar modificadores por grupo, priorizando grupos OBRIGATÓRIOS antes de opcionais
+      const groupMap = new Map<
+        string,
+        { groupId: string; groupName: string; isRequired: boolean; mods: typeof prod.modifiers }
+      >();
+      for (const m of prod.modifiers) {
+        const existing = groupMap.get(m.groupId);
+        if (existing) {
+          existing.mods.push(m);
+        } else {
+          groupMap.set(m.groupId, {
+            groupId: m.groupId,
+            groupName: m.groupName,
+            isRequired: m.isRequired,
+            mods: [m],
+          });
+        }
+      }
+      const orderedGroups = Array.from(groupMap.values()).sort(
+        (a, b) => Number(b.isRequired) - Number(a.isRequired)
       );
-      return finishTurn();
+
+      for (const grp of orderedGroups) {
+        const key = `${idx}:${grp.groupId}`;
+        const alreadyChosenInGroup = it.modifierIds.some((mid) =>
+          grp.mods.some((m) => m.id === mid)
+        );
+        if (alreadyChosenInGroup || askedKeys.includes(key)) continue;
+
+        memory.askedGroupKeys = [...askedKeys, key];
+        memory.pendingGroupPrompt = {
+          cartIndex: idx,
+          productId: prod.id,
+          productName: prod.name,
+          groupId: grp.groupId,
+          groupName: grp.groupName,
+          isRequired: grp.isRequired,
+        };
+        state = 'BUILDING_CART';
+
+        const sameProdCount = cart.items.filter((x) => x.productId === it.productId).length;
+        const unitNumber =
+          sameProdCount > 1
+            ? cart.items.slice(0, idx + 1).filter((x) => x.productId === it.productId).length
+            : 0;
+        const itemLabel = unitNumber > 0 ? `${prod.name} (${unitNumber}ª unidade)` : prod.name;
+        const lead = feedbackNotes.length > 0 ? `${feedbackNotes.join(' ')}\n\n` : '';
+
+        if (grp.isRequired) {
+          // Grupo obrigatório -> pedir ESCOLHA (nunca chamar de "adicional")
+          const optList = grp.mods
+            .slice(0, 12)
+            .map((m) => `• *${m.name}*${m.priceCents > 0 ? ` (+${formatBRL(m.priceCents)})` : ''}`)
+            .join('\n');
+          replies.push(
+            `${lead}Para *${itemLabel}*, qual opção de *${grp.groupName}* você escolhe?\n${optList}`
+          );
+        } else {
+          // Grupo opcional -> perguntar se deseja adicional
+          const optList = grp.mods
+            .slice(0, 12)
+            .map((m) => `• *${m.name}*${m.priceCents > 0 ? ` (+${formatBRL(m.priceCents)})` : ' (grátis)'}`)
+            .join('\n');
+          replies.push(
+            `${lead}Deseja algum adicional (${grp.groupName}) para *${itemLabel}*?\n${optList}\n\n(Se não quiser, responda *não*.)`
+          );
+        }
+        return finishTurn();
+      }
     }
   }
 

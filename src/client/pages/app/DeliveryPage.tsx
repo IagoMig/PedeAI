@@ -11,6 +11,22 @@ export function DeliveryPage() {
   const [couriers, setCouriers] = useState<any[]>([]);
   const [queue, setQueue] = useState<any[]>([]);
 
+  // Cálculo por KM
+  const [kmEnabled, setKmEnabled] = useState(false);
+  const [kmOriginAddress, setKmOriginAddress] = useState('');
+  const [kmOriginPostalCode, setKmOriginPostalCode] = useState('');
+  const [kmMaxRadius, setKmMaxRadius] = useState(14);
+  const [kmTiers, setKmTiers] = useState<Array<{ maxKm: number; fee: string }>>([
+    { maxKm: 1, fee: '3,00' },
+    { maxKm: 2, fee: '4,00' },
+    { maxKm: 3, fee: '5,00' },
+    { maxKm: 4, fee: '6,00' },
+    { maxKm: 5, fee: '7,00' },
+  ]);
+  const [savingKm, setSavingKm] = useState(false);
+  const [simCep, setSimCep] = useState('');
+  const [simResult, setSimResult] = useState<any>(null);
+
   // Campo direto de cidade que puxa todos os bairros automaticamente
   const [cityInput, setCityInput] = useState('');
   const [stateInput, setStateInput] = useState('SP');
@@ -49,6 +65,29 @@ export function DeliveryPage() {
 
   useEffect(() => {
     load();
+    apiFetch<{ config: any; restaurantAddress: string; restaurantPostalCode: string }>(
+      '/api/v1/tenant/delivery/km-config'
+    )
+      .then((res) => {
+        if (res.config) {
+          setKmEnabled(Boolean(res.config.enabled));
+          setKmOriginAddress(res.config.originAddress || res.restaurantAddress || '');
+          setKmOriginPostalCode(res.config.originPostalCode || res.restaurantPostalCode || '');
+          setKmMaxRadius(Number(res.config.maxRadiusKm) || 14);
+          if (Array.isArray(res.config.tiers) && res.config.tiers.length > 0) {
+            setKmTiers(
+              res.config.tiers.map((t: any) => ({
+                maxKm: Number(t.maxKm),
+                fee: (Number(t.feeCents) / 100).toFixed(2).replace('.', ','),
+              }))
+            );
+          }
+        } else {
+          setKmOriginAddress(res.restaurantAddress || '');
+          setKmOriginPostalCode(res.restaurantPostalCode || '');
+        }
+      })
+      .catch(() => undefined);
     apiFetch<{ restaurant: any }>('/api/v1/tenant/restaurant')
       .then((d) => {
         if (d.restaurant?.city) {
@@ -175,6 +214,45 @@ export function DeliveryPage() {
     load();
   }
 
+  async function saveKmConfig(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingKm(true);
+    try {
+      const tiers = kmTiers
+        .map((t) => ({ maxKm: Number(t.maxKm), feeCents: parseBRLToCents(t.fee) }))
+        .filter((t) => t.maxKm > 0);
+      await apiFetch('/api/v1/tenant/delivery/km-config', {
+        method: 'PUT',
+        json: {
+          enabled: kmEnabled,
+          originAddress: kmOriginAddress,
+          originPostalCode: kmOriginPostalCode || undefined,
+          maxRadiusKm: Number(kmMaxRadius) || 14,
+          tiers,
+        },
+      });
+      toast('Configuração de entrega por KM salva!', 'success');
+    } catch (err: any) {
+      toast(err.message, 'error');
+    } finally {
+      setSavingKm(false);
+    }
+  }
+
+  async function simulateKm() {
+    if (!simCep.trim()) return;
+    try {
+      const digits = simCep.replace(/\D/g, '');
+      const res = await apiFetch('/api/v1/tenant/delivery/km-simulate', {
+        method: 'POST',
+        json: digits.length === 8 ? { postalCode: digits } : { street: simCep.trim() },
+      });
+      setSimResult(res);
+    } catch (err: any) {
+      toast(err.message, 'error');
+    }
+  }
+
   async function assign(orderId: string, courierId: string, status: string) {
     await apiFetch('/api/v1/tenant/delivery/assign', {
       method: 'POST',
@@ -199,12 +277,151 @@ export function DeliveryPage() {
       <Tabs
         tabs={[
           { id: 'zones', label: 'Bairros e taxas', count: zones.length },
+          { id: 'km', label: 'Cálculo por KM', count: kmEnabled ? kmTiers.length : undefined },
           { id: 'dispatch', label: 'Entregas em andamento', count: queue.length },
           { id: 'couriers', label: 'Entregadores', count: couriers.length },
         ]}
         active={tab}
         onChange={setTab}
       />
+
+      {tab === 'km' && (
+        <form onSubmit={saveKmConfig} className="space-y-5">
+          <div className="surface-elevated p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-[#252525]">Cálculo automático de entrega por quilometragem (KM)</h2>
+                <p className="text-xs text-[#6B6B6B] mt-0.5">
+                  Quando ativado, o cardápio online e o WhatsApp calculam automaticamente a distância entre a loja e o endereço/CEP do cliente.
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#252525] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={kmEnabled}
+                  onChange={(e) => setKmEnabled(e.target.checked)}
+                  className="accent-[#5B1728] h-4 w-4"
+                />
+                Ativar cobrança por KM
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div className="sm:col-span-6">
+                <Field label="Endereço completo da loja (ponto de partida)">
+                  <Input
+                    required
+                    value={kmOriginAddress}
+                    onChange={(e) => setKmOriginAddress(e.target.value)}
+                    placeholder="Rua Nove de Julho, 663 - Jardim São José, Caçapava/SP"
+                  />
+                </Field>
+              </div>
+              <div className="sm:col-span-3">
+                <Field label="CEP da loja">
+                  <Input
+                    value={kmOriginPostalCode}
+                    onChange={(e) => setKmOriginPostalCode(e.target.value)}
+                    placeholder="12280-111"
+                  />
+                </Field>
+              </div>
+              <div className="sm:col-span-3">
+                <Field label="Raio máximo (km)">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={kmMaxRadius}
+                    onChange={(e) => setKmMaxRadius(Number(e.target.value) || 14)}
+                  />
+                </Field>
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-[#E5E3DF]">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#252525]">Faixas de preço por KM</span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    setKmTiers((prev) => [
+                      ...prev,
+                      { maxKm: (prev[prev.length - 1]?.maxKm || 0) + 1, fee: '10,00' },
+                    ])
+                  }
+                >
+                  <Plus className="h-3.5 w-3.5" /> Adicionar faixa
+                </Button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {kmTiers.map((tier, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center gap-2 rounded-xl border border-[#E5E3DF] bg-[#FAF9F7] px-3 py-2 text-xs"
+                  >
+                    <span className="text-[#6B6B6B] shrink-0">Até</span>
+                    <Input
+                      type="number"
+                      min={1}
+                      className="w-16"
+                      value={tier.maxKm}
+                      onChange={(e) =>
+                        setKmTiers((prev) =>
+                          prev.map((t, i) => (i === idx ? { ...t, maxKm: Number(e.target.value) || 1 } : t))
+                        )
+                      }
+                    />
+                    <span className="text-[#6B6B6B] shrink-0">km = R$</span>
+                    <Input
+                      className="w-20"
+                      value={tier.fee}
+                      onChange={(e) =>
+                        setKmTiers((prev) =>
+                          prev.map((t, i) => (i === idx ? { ...t, fee: e.target.value } : t))
+                        )
+                      }
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <Button type="submit" disabled={savingKm}>
+                {savingKm ? 'Salvando...' : 'Salvar tabela por KM'}
+              </Button>
+              <div className="flex items-center gap-2">
+                <Input
+                  value={simCep}
+                  onChange={(e) => setSimCep(e.target.value)}
+                  placeholder="Testar CEP ou endereço..."
+                  className="w-52"
+                />
+                <Button type="button" variant="secondary" size="sm" onClick={simulateKm}>
+                  Simular frete
+                </Button>
+              </div>
+            </div>
+
+            {simResult && (
+              <div className="rounded-xl border border-[#E5E3DF] bg-[#FAF9F7] p-3 text-xs text-[#252525]">
+                {simResult.deliverable ? (
+                  <span>
+                    Distância estimada: <strong>{simResult.distanceKm} km</strong> (faixa até{' '}
+                    {simResult.billedKm} km) → Taxa:{' '}
+                    <strong className="text-[#702C3B]">{formatBRL(simResult.feeCents)}</strong>
+                  </span>
+                ) : (
+                  <span className="text-[#9B2226] font-semibold">{simResult.reason}</span>
+                )}
+              </div>
+            )}
+          </div>
+        </form>
+      )}
 
       {tab === 'zones' && (
         <div className="space-y-5">

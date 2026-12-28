@@ -224,6 +224,14 @@ export function PublicStorePage() {
           })),
           fulfillmentType,
           neighborhood: fulfillmentType === 'delivery' ? neighborhood : null,
+          deliveryAddress:
+            fulfillmentType === 'delivery'
+              ? {
+                  street: street.trim() || null,
+                  number: number.trim() || null,
+                  neighborhood: neighborhood || null,
+                }
+              : null,
           couponCode: couponCode.trim() || null,
           customerPhone: customerPhone || null,
         },
@@ -238,7 +246,7 @@ export function PublicStorePage() {
         });
     }, 220);
     return () => clearTimeout(timer);
-  }, [cart, fulfillmentType, neighborhood, couponCode, customerPhone, restaurantSlug, store]);
+  }, [cart, fulfillmentType, neighborhood, street, number, couponCode, customerPhone, restaurantSlug, store]);
 
   const filteredProducts = useMemo(() => {
     if (!store) return [];
