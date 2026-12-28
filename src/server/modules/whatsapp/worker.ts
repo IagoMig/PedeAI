@@ -215,7 +215,14 @@ async function startTenantSocket(tenantId: string): Promise<void> {
       for (const msg of messages) {
         if (!msg.message || msg.key.fromMe) continue;
         const remoteJid = msg.key.remoteJid || '';
-        if (!remoteJid || remoteJid.endsWith('@g.us') || remoteJid === 'status@broadcast') continue;
+        if (
+          !remoteJid ||
+          remoteJid.endsWith('@g.us') ||
+          remoteJid.endsWith('@newsletter') ||
+          remoteJid === 'status@broadcast'
+        ) {
+          continue;
+        }
 
         // Responder claramente quando o cliente enviar áudio (não ouvimos áudios) + enviar link do app
         if (msg.message.audioMessage) {
@@ -301,6 +308,8 @@ async function handleCombinedInboundMessage(
          ON CONFLICT (tenant_id, customer_phone, channel) DO UPDATE
            SET customer_name = COALESCE(NULLIF(EXCLUDED.customer_name, ''), public.conversations.customer_name),
                remote_jid = COALESCE(EXCLUDED.remote_jid, public.conversations.remote_jid),
+               mode = CASE WHEN public.conversations.status = 'closed' THEN 'bot' ELSE public.conversations.mode END,
+               status = 'open',
                last_message_at = now()
          RETURNING id`,
         [tenantId, combined.customerPhone, combined.customerName, remoteJid]

@@ -297,8 +297,15 @@ export function classifyMessage(
     }
   }
 
-  // 16. Saudação
-  if (/^(?:oi|ola|opa|eae|e\s+ai|fala|salve|bom\s+dia|boa\s+tarde|boa\s+noite|ola\s+tudo\s+bem|oi\s+tudo\s+bem)\b/.test(norm)) {
+  // 16. Saudação ou início de novo pedido
+  if (
+    /^(?:oi|ola|opa|eae|e\s+ai|fala|salve|bom\s+dia|boa\s+tarde|boa\s+noite|ola\s+tudo\s+bem|oi\s+tudo\s+bem)\b/.test(
+      norm
+    ) ||
+    /\b(?:fazer\s+(?:um\s+)?(?:novo|outro)\s+pedido|outro\s+pedido|novo\s+pedido|pedir\s+(?:de\s+novo|novamente)|quero\s+pedir)\b/.test(
+      norm
+    )
+  ) {
     intents.push('greeting');
   }
 

@@ -30,6 +30,7 @@ import {
 } from './response-generator.js';
 import {
   formatBusinessHoursSummary,
+  isRestaurantOpenNow,
   loadRestaurantKnowledge,
 } from './restaurant-knowledge.js';
 import {
@@ -119,6 +120,8 @@ export interface ProcessMessageInput {
   externalMessageId?: string | null;
   /** Quando true (simulador do painel), valida tudo no backend sem enviar pedido real para cozinha/KDS */
   dryRunSimulation?: boolean;
+  /** Data/hora opcional para testes determinísticos de horário de funcionamento */
+  now?: Date;
 }
 
 export async function runConversationEngine(
@@ -301,6 +304,48 @@ export async function runConversationEngine(
   let orderNumber: number | undefined;
   let simulatedOrderSummary: EngineProcessResult['simulatedOrderSummary'];
 
+  // Se o cliente já finalizou um pedido anterior e voltou a falar (sem ser consulta de status),
+  // prepara o contexto limpo para permitir fazer um novo pedido normalmente!
+  if (
+    (stateBefore === 'ORDER_CONFIRMED' || stateBefore === 'COMPLETED' || stateBefore === 'ORDER_TRACKING') &&
+    cls.primaryIntent !== 'query_order_status'
+  ) {
+    if (cart.items.length === 0) {
+      cart = createEmptyCart();
+    }
+    confirmationToken = null;
+    memory.fallbackCount = 0;
+    memory.upsellAskedDrink = false;
+    memory.upsellAskedSide = false;
+    memory.pendingClarification = null;
+    memory.mentionedProductIds = [];
+  }
+
+  // === VERIFICAÇÃO DE HORÁRIO DE FUNCIONAMENTO ===
+  // Antes de responder pedidos/saudações, analisa o horário configurado.
+  // Ainda permite consultar status de pedido já feito ou pedir atendente humano/reclamação.
+  const openCheck = isRestaurantOpenNow(knowledge, input.now);
+  if (
+    !openCheck.isOpen &&
+    cls.primaryIntent !== 'query_order_status' &&
+    cls.primaryIntent !== 'request_human' &&
+    cls.primaryIntent !== 'complaint'
+  ) {
+    const hoursSummary = openCheck.activeSchedule
+      ? formatBusinessHoursSummary(openCheck.activeSchedule)
+      : null;
+    const customMsg = knowledge.settings.outOfHoursMessage?.trim();
+    const reply = customMsg
+      ? hoursSummary
+        ? `${customMsg}\n\nHorários de funcionamento:\n${hoursSummary}`
+        : customMsg
+      : hoursSummary
+        ? `Olá! No momento *${knowledge.name}* está fechado e não estamos recebendo pedidos agora.\n\nNossos horários de funcionamento:\n${hoursSummary}\n\nAssim que abrirmos, será um prazer atender você!`
+        : `Olá! No momento *${knowledge.name}* está fechado e não estamos recebendo pedidos agora. Assim que abrirmos, será um prazer atender você!`;
+    replies.push(reply);
+    return finishTurn();
+  }
+
   // === FLUXOS PRIORITÁRIOS ===
 
   // A) Handoff humano explícito ou reclamação
@@ -399,6 +444,11 @@ export async function runConversationEngine(
       };
       cart = createEmptyCart();
       confirmationToken = null;
+      memory.fallbackCount = 0;
+      memory.upsellAskedDrink = false;
+      memory.upsellAskedSide = false;
+      memory.pendingClarification = null;
+      memory.mentionedProductIds = [];
       state = 'ORDER_CONFIRMED';
       replies.push(
         `[MODO SIMULAÇÃO] Pedido validado com sucesso! Total real calculado: *${formatBRL(calc.totalCents)}*.\nComo estamos no simulador de teste, nenhum pedido foi enviado à cozinha nem gerou cobrança.`
@@ -430,6 +480,10 @@ export async function runConversationEngine(
       cart = createEmptyCart();
       confirmationToken = null;
       memory.fallbackCount = 0;
+      memory.upsellAskedDrink = false;
+      memory.upsellAskedSide = false;
+      memory.pendingClarification = null;
+      memory.mentionedProductIds = [];
       state = 'ORDER_CONFIRMED';
 
       const closing = knowledge.settings.closingMessage?.trim()
@@ -961,7 +1015,12 @@ export async function runConversationEngine(
 
   // Sem itens no carrinho ainda
   if (cart.items.length === 0) {
-    if (cls.intents.includes('greeting') || stateBefore === 'INITIAL') {
+    if (
+      cls.intents.includes('greeting') ||
+      stateBefore === 'INITIAL' ||
+      stateBefore === 'ORDER_CONFIRMED' ||
+      stateBefore === 'COMPLETED'
+    ) {
       state = 'GREETING';
       memory.fallbackCount = 0;
       replies.push(buildGreetingReply(knowledge, memory));

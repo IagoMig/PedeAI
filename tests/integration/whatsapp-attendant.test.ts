@@ -726,4 +726,134 @@ describe('PedeAí Atendente Inteligente de WhatsApp — Cenários Obrigatórios 
     expect(res.attachments).toHaveLength(1);
     expect(res.attachments[0].type).toBe('pdf_menu');
   });
+
+  it('Novo pedido após finalizar o pedido anterior funciona normalmente (2 pedidos seguidos)', async () => {
+    const convId = await createConv('11910000014', 'Cliente Recorrente');
+
+    // Pedido 1
+    await testDb.withSystemTx((tx) =>
+      runConversationEngine(tx, {
+        tenantId: tenantAId,
+        conversationId: convId,
+        customerPhone: '11910000014',
+        customerName: 'Cliente Recorrente',
+        messageText: 'Quero um x-bacon, retirada, pix',
+        channel: 'whatsapp',
+      })
+    );
+    const order1 = await testDb.withSystemTx((tx) =>
+      runConversationEngine(tx, {
+        tenantId: tenantAId,
+        conversationId: convId,
+        customerPhone: '11910000014',
+        customerName: 'Cliente Recorrente',
+        messageText: 'confirmar',
+        channel: 'whatsapp',
+      })
+    );
+    expect(order1.stateAfter).toBe('ORDER_CONFIRMED');
+    expect(order1.orderCreatedId).toBeTruthy();
+
+    // Cliente volta logo em seguida e faz o Pedido 2
+    const greet2 = await testDb.withSystemTx((tx) =>
+      runConversationEngine(tx, {
+        tenantId: tenantAId,
+        conversationId: convId,
+        customerPhone: '11910000014',
+        customerName: 'Cliente Recorrente',
+        messageText: 'Quero fazer outro pedido',
+        channel: 'whatsapp',
+      })
+    );
+    expect(greet2.replies.length).toBeGreaterThan(0);
+    expect(greet2.stateAfter).toBe('GREETING');
+
+    const add2 = await testDb.withSystemTx((tx) =>
+      runConversationEngine(tx, {
+        tenantId: tenantAId,
+        conversationId: convId,
+        customerPhone: '11910000014',
+        customerName: 'Cliente Recorrente',
+        messageText: 'manda uma coca zero, retirada e pix',
+        channel: 'whatsapp',
+      })
+    );
+    expect(add2.stateAfter).toBe('WAITING_CONFIRMATION');
+
+    const order2 = await testDb.withSystemTx((tx) =>
+      runConversationEngine(tx, {
+        tenantId: tenantAId,
+        conversationId: convId,
+        customerPhone: '11910000014',
+        customerName: 'Cliente Recorrente',
+        messageText: 'sim',
+        channel: 'whatsapp',
+      })
+    );
+    expect(order2.stateAfter).toBe('ORDER_CONFIRMED');
+    expect(order2.orderCreatedId).toBeTruthy();
+    expect(order2.orderCreatedId).not.toBe(order1.orderCreatedId);
+  });
+
+  it('Horário de funcionamento configurável — bot bloqueia pedidos fora do horário e atende normalmente dentro do horário', async () => {
+    const convId = await createConv('11910000015', 'Cliente Horário');
+
+    // Configurar horário 18:00 às 23:30 todos os dias
+    await testDb.withSystemTx((tx) =>
+      tx.query(
+        `UPDATE public.chatbot_settings
+            SET service_hours = $2::jsonb,
+                out_of_hours_message = 'Estamos fechados no momento!'
+          WHERE tenant_id = $1`,
+        [
+          tenantAId,
+          JSON.stringify({
+            mon: { open: '18:00', close: '23:30', enabled: true },
+            tue: { open: '18:00', close: '23:30', enabled: true },
+            wed: { open: '18:00', close: '23:30', enabled: true },
+            thu: { open: '18:00', close: '23:30', enabled: true },
+            fri: { open: '18:00', close: '23:30', enabled: true },
+            sat: { open: '18:00', close: '23:30', enabled: true },
+            sun: { open: '18:00', close: '23:30', enabled: true },
+          }),
+        ]
+      )
+    );
+
+    // 14:00 BRT (17:00 UTC) -> Fora do horário
+    const closedRes = await testDb.withSystemTx((tx) =>
+      runConversationEngine(tx, {
+        tenantId: tenantAId,
+        conversationId: convId,
+        customerPhone: '11910000015',
+        customerName: 'Cliente Horário',
+        messageText: 'Quero um x-bacon',
+        channel: 'whatsapp',
+        now: new Date('2026-12-28T17:00:00Z'),
+      })
+    );
+    expect(closedRes.replies[0]).toMatch(/fechados/i);
+    expect(closedRes.replies[0]).toMatch(/18:00 às 23:30/);
+
+    // 20:00 BRT (23:00 UTC) -> Dentro do horário
+    const openRes = await testDb.withSystemTx((tx) =>
+      runConversationEngine(tx, {
+        tenantId: tenantAId,
+        conversationId: convId,
+        customerPhone: '11910000015',
+        customerName: 'Cliente Horário',
+        messageText: 'Quero um x-bacon',
+        channel: 'whatsapp',
+        now: new Date('2026-12-28T23:00:00Z'),
+      })
+    );
+    expect(openRes.replies[0]).toMatch(/X-Bacon/i);
+
+    // Limpar service_hours após o teste
+    await testDb.withSystemTx((tx) =>
+      tx.query(`UPDATE public.chatbot_settings SET service_hours = NULL, out_of_hours_message = NULL WHERE tenant_id = $1`, [
+        tenantAId,
+      ])
+    );
+  });
 });

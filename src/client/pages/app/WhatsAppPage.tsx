@@ -29,6 +29,34 @@ import {
   useToast,
 } from '../../design-system';
 
+interface DaySchedule {
+  open: string;
+  close: string;
+  enabled: boolean;
+}
+
+const WEEKDAY_CONFIG: Array<{ key: string; label: string }> = [
+  { key: 'mon', label: 'Segunda-feira' },
+  { key: 'tue', label: 'Terça-feira' },
+  { key: 'wed', label: 'Quarta-feira' },
+  { key: 'thu', label: 'Quinta-feira' },
+  { key: 'fri', label: 'Sexta-feira' },
+  { key: 'sat', label: 'Sábado' },
+  { key: 'sun', label: 'Domingo' },
+];
+
+function createDefaultServiceHours(): Record<string, DaySchedule> {
+  return {
+    mon: { open: '18:00', close: '23:30', enabled: true },
+    tue: { open: '18:00', close: '23:30', enabled: true },
+    wed: { open: '18:00', close: '23:30', enabled: true },
+    thu: { open: '18:00', close: '23:30', enabled: true },
+    fri: { open: '18:00', close: '23:30', enabled: true },
+    sat: { open: '18:00', close: '23:30', enabled: true },
+    sun: { open: '18:00', close: '23:30', enabled: true },
+  };
+}
+
 interface ChatbotSettings {
   enabled: boolean;
   botName: string;
@@ -48,6 +76,7 @@ interface ChatbotSettings {
   debounceWindowMs: number;
   allowFreeNotes: boolean;
   suggestUpsell: boolean;
+  serviceHours: Record<string, DaySchedule> | null;
 }
 
 const CONNECTION_LABELS: Record<string, { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' | 'bordo' }> = {
@@ -858,6 +887,107 @@ export function WhatsAppPage() {
                   Permitir observações livres
                 </label>
               </div>
+            </div>
+
+            {/* Horário de Funcionamento do Atendente */}
+            <div className="p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-[#252525]">
+                    Horário de funcionamento do bot
+                  </h3>
+                  <p className="text-xs text-[#6B6B6B] mt-0.5">
+                    Antes de responder qualquer pedido, o bot analisa se o restaurante está dentro do horário configurado (fuso de Brasília). Fora do horário, responde automaticamente com o aviso de fechado e os horários.
+                  </p>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-medium text-[#252525] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settingsForm.serviceHours)}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        serviceHours: e.target.checked ? createDefaultServiceHours() : null,
+                      })
+                    }
+                  />
+                  Ativar controle de horário
+                </label>
+              </div>
+
+              {settingsForm.serviceHours ? (
+                <div className="divide-y divide-[#E5E3DF] border border-[#E5E3DF] rounded-xl overflow-hidden">
+                  {WEEKDAY_CONFIG.map(({ key, label }) => {
+                    const day = settingsForm.serviceHours?.[key] ?? {
+                      open: '18:00',
+                      close: '23:30',
+                      enabled: false,
+                    };
+                    return (
+                      <div
+                        key={key}
+                        className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                      >
+                        <label className="flex items-center gap-2.5 min-w-[140px] cursor-pointer text-[#252525] font-medium">
+                          <input
+                            type="checkbox"
+                            checked={day.enabled}
+                            onChange={(e) =>
+                              setSettingsForm({
+                                ...settingsForm,
+                                serviceHours: {
+                                  ...(settingsForm.serviceHours || createDefaultServiceHours()),
+                                  [key]: { ...day, enabled: e.target.checked },
+                                },
+                              })
+                            }
+                          />
+                          {label}
+                        </label>
+                        {day.enabled ? (
+                          <div className="flex items-center gap-2">
+                            <Input
+                              type="time"
+                              value={day.open}
+                              className="w-28"
+                              onChange={(e) =>
+                                setSettingsForm({
+                                  ...settingsForm,
+                                  serviceHours: {
+                                    ...(settingsForm.serviceHours || createDefaultServiceHours()),
+                                    [key]: { ...day, open: e.target.value },
+                                  },
+                                })
+                              }
+                            />
+                            <span className="text-[#6B6B6B]">às</span>
+                            <Input
+                              type="time"
+                              value={day.close}
+                              className="w-28"
+                              onChange={(e) =>
+                                setSettingsForm({
+                                  ...settingsForm,
+                                  serviceHours: {
+                                    ...(settingsForm.serviceHours || createDefaultServiceHours()),
+                                    [key]: { ...day, close: e.target.value },
+                                  },
+                                })
+                              }
+                            />
+                          </div>
+                        ) : (
+                          <span className="text-[#6B6B6B]">Fechado</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-[#6B6B6B]">
+                  Controle de horário desativado — o atendente responde 24h (a menos que você feche a loja manualmente no painel).
+                </p>
+              )}
             </div>
 
             {/* Perguntas Frequentes (FAQ) */}

@@ -367,6 +367,110 @@ export function formatBusinessHoursSummary(
   return lines.join('\n');
 }
 
+const WEEKDAY_ORDER = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
+function parseTimeToMinutes(hhmm: string | undefined | null): number | null {
+  if (!hhmm || typeof hhmm !== 'string') return null;
+  const m = hhmm.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return h * 60 + min;
+}
+
+function getBrazilClockParts(now: Date): { dayKey: string; prevDayKey: string; minutes: number } {
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Sao_Paulo',
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const parts = fmt.formatToParts(now);
+  const wdRaw = (parts.find((p) => p.type === 'weekday')?.value || 'Mon').toLowerCase().slice(0, 3);
+  const hourVal = Number(parts.find((p) => p.type === 'hour')?.value ?? '0') % 24;
+  const minVal = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+
+  const idx = WEEKDAY_ORDER.indexOf(wdRaw as (typeof WEEKDAY_ORDER)[number]);
+  const safeIdx = idx >= 0 ? idx : 1;
+  const prevIdx = (safeIdx + 6) % 7;
+
+  return {
+    dayKey: WEEKDAY_ORDER[safeIdx],
+    prevDayKey: WEEKDAY_ORDER[prevIdx],
+    minutes: hourVal * 60 + minVal,
+  };
+}
+
+export function isRestaurantOpenNow(
+  knowledge: RestaurantKnowledge,
+  now: Date = new Date()
+): {
+  isOpen: boolean;
+  reason: 'override_open' | 'override_closed' | 'within_schedule' | 'outside_schedule' | 'no_schedule';
+  activeSchedule: Record<string, { open: string; close: string; enabled: boolean }> | null;
+} {
+  const serviceHours =
+    knowledge.settings.serviceHours && Object.keys(knowledge.settings.serviceHours).length > 0
+      ? knowledge.settings.serviceHours
+      : null;
+  const restHours =
+    knowledge.businessHours && Object.keys(knowledge.businessHours).length > 0
+      ? knowledge.businessHours
+      : null;
+  const activeSchedule = serviceHours ?? restHours;
+
+  if (knowledge.isOpenOverride === false) {
+    return { isOpen: false, reason: 'override_closed', activeSchedule };
+  }
+  if (knowledge.isOpenOverride === true) {
+    return { isOpen: true, reason: 'override_open', activeSchedule };
+  }
+
+  if (!activeSchedule) {
+    return { isOpen: true, reason: 'no_schedule', activeSchedule: null };
+  }
+
+  const { dayKey, prevDayKey, minutes } = getBrazilClockParts(now);
+
+  // 1. Verificar turno do dia atual
+  const today = activeSchedule[dayKey];
+  if (today && today.enabled) {
+    const openMin = parseTimeToMinutes(today.open);
+    const closeMin = parseTimeToMinutes(today.close);
+    if (openMin !== null && closeMin !== null) {
+      if (closeMin > openMin) {
+        if (minutes >= openMin && minutes < closeMin) {
+          return { isOpen: true, reason: 'within_schedule', activeSchedule };
+        }
+      } else if (closeMin < openMin) {
+        // Turno vira a meia-noite (ex: 18:00 às 02:00)
+        if (minutes >= openMin) {
+          return { isOpen: true, reason: 'within_schedule', activeSchedule };
+        }
+      } else {
+        // open === close -> 24h
+        return { isOpen: true, reason: 'within_schedule', activeSchedule };
+      }
+    }
+  }
+
+  // 2. Verificar se o turno de ontem virou a meia-noite e ainda está aberto agora
+  const yesterday = activeSchedule[prevDayKey];
+  if (yesterday && yesterday.enabled) {
+    const prevOpen = parseTimeToMinutes(yesterday.open);
+    const prevClose = parseTimeToMinutes(yesterday.close);
+    if (prevOpen !== null && prevClose !== null && prevClose < prevOpen) {
+      if (minutes < prevClose) {
+        return { isOpen: true, reason: 'within_schedule', activeSchedule };
+      }
+    }
+  }
+
+  return { isOpen: false, reason: 'outside_schedule', activeSchedule };
+}
+
 export function getAcceptedPaymentLabels(accepted: Record<string, boolean>): string[] {
   const list: string[] = [];
   if (accepted.pix !== false) list.push('Pix');

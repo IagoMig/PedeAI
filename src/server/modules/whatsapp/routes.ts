@@ -284,6 +284,17 @@ const settingsSchema = z.object({
   debounceWindowMs: z.number().int().min(0).max(15000).optional(),
   allowFreeNotes: z.boolean().optional(),
   suggestUpsell: z.boolean().optional(),
+  serviceHours: z
+    .record(
+      z.string(),
+      z.object({
+        open: z.string().regex(/^\d{2}:\d{2}$/),
+        close: z.string().regex(/^\d{2}:\d{2}$/),
+        enabled: z.boolean(),
+      })
+    )
+    .nullable()
+    .optional(),
 });
 
 whatsappTenantRouter.get('/whatsapp/settings', requirePermission('orders.view'), async (req, res, next) => {
@@ -331,6 +342,7 @@ whatsappTenantRouter.put('/whatsapp/settings', requirePermission('orders.view'),
                 debounce_window_ms = COALESCE($25, debounce_window_ms),
                 allow_free_notes = COALESCE($26, allow_free_notes),
                 suggest_upsell = COALESCE($27, suggest_upsell),
+                service_hours = CASE WHEN $28::boolean THEN $29::jsonb ELSE service_hours END,
                 updated_at = now()
           WHERE tenant_id = $1`,
         [
@@ -361,6 +373,10 @@ whatsappTenantRouter.put('/whatsapp/settings', requirePermission('orders.view'),
           body.debounceWindowMs ?? null,
           body.allowFreeNotes ?? null,
           body.suggestUpsell ?? null,
+          body.serviceHours !== undefined,
+          body.serviceHours !== undefined && body.serviceHours !== null
+            ? JSON.stringify(body.serviceHours)
+            : null,
         ]
       );
       const k = await loadRestaurantKnowledge(tx, tenantId);
