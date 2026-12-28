@@ -385,11 +385,11 @@ export function QrTablePage() {
                         </div>
                       </div>
 
-                      <div className="h-22 w-22 rounded-xl bg-[#260811] border border-white/12 shrink-0 overflow-hidden">
+                      <div className="h-22 w-22 rounded-xl bg-[#260811] border border-white/12 shrink-0 overflow-hidden flex items-center justify-center">
                         <img
                           src={resolveProductImage(p.name, p.image_url)}
                           alt={p.name}
-                          className="h-full w-full object-cover"
+                          className="max-h-full max-w-full object-contain"
                           loading="lazy"
                         />
                       </div>

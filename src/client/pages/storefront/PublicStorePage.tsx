@@ -910,11 +910,11 @@ export function PublicStorePage() {
             }}
           >
             <div className="w-full max-w-[480px] bg-white text-[#252525] sm:rounded-2xl rounded-t-2xl max-h-[92vh] flex flex-col overflow-hidden animate-fade-up">
-              <div className="relative h-52 w-full bg-[#F7F5F2] shrink-0">
+              <div className="relative h-64 sm:h-72 w-full bg-[#260811] flex items-center justify-center p-3 shrink-0">
                 <img
                   src={resolveProductImage(selectedProd.name, selectedProd.image_url)}
                   alt={selectedProd.name}
-                  className="h-full w-full object-cover"
+                  className="max-h-full max-w-full object-contain rounded-xl"
                 />
                 <button
                   type="button"
