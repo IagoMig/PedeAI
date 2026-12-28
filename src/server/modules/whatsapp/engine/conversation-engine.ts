@@ -639,11 +639,9 @@ export async function runConversationEngine(
     } else if (knowledge.deliveryZones.length === 0) {
       replies.push('No momento estamos trabalhando apenas com retirada no local.');
     } else {
-      const zText = knowledge.deliveryZones
-        .slice(0, 12)
-        .map((z) => `• ${z.neighborhood}: ${formatBRL(z.feeCents)} (~${z.estimatedMinutes} min)`)
-        .join('\n');
-      replies.push(`Atendemos os seguintes bairros:\n${zText}\n\nQual é o seu bairro?`);
+      replies.push(
+        'Para eu consultar a taxa de entrega certinha, me informe seu *endereço completo* (ou bairro e CEP), por favor!'
+      );
     }
     return finishTurn();
   }
@@ -1305,14 +1303,13 @@ export async function runConversationEngine(
   if (cart.fulfillmentType === 'delivery' && !cart.neighborhood) {
     state = 'COLLECTING_ADDRESS';
     const lead = feedbackNotes.length > 0 ? `${feedbackNotes.join(' ')}\n\n` : '';
-    const sample = knowledge.deliveryZones.slice(0, 6).map((z) => z.neighborhood).join(', ');
     if (cart.address) {
       replies.push(
-        `${lead}Recebi o endereço! Para eu calcular a taxa de entrega certinha, qual é o *bairro*?${sample ? ` (Atendemos: ${sample})` : ''}`
+        `${lead}Recebi o endereço! Para eu calcular a taxa de entrega certinha, qual é o *bairro*?`
       );
     } else {
       replies.push(
-        `${lead}Beleza! Me passa seu endereço completo com o *bairro*, por favor.${sample ? ` (Atendemos: ${sample})` : ''}`
+        `${lead}Beleza! Me passa seu endereço completo com o *bairro* (e CEP, se puder), por favor.`
       );
     }
     return finishTurn();
