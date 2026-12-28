@@ -8,12 +8,14 @@ workflows:
       xcode: latest
       cocoapods: default
     scripts:
-      - name: Instalar dependências do Capacitor e sincronizar iOS
+      - name: Instalar dependências do Capacitor, ícone oficial e sincronizar iOS
         script: |
+          # Aplicar a logo oficial do PedeAí como ícone do aplicativo iOS (1024x1024 PNG)
+          sips -s format png -z 1024 1024 public/assets/brand/pedeai-logo.jpg --out apps/mobile-admin/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
           cd apps/mobile-admin
           npm install
           npx cap sync ios
-      - name: Compilar aplicativo iOS (sem assinatura)
+      - name: Compilar aplicativo iOS (static frameworks para Sideloadly / sem crash dyld)
         script: |
           cd apps/mobile-admin/ios/App
           xcodebuild -workspace App.xcworkspace \
@@ -27,12 +29,18 @@ workflows:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             build
-      - name: Empacotar arquivo PedeAi-Gestor-iOS.ipa
+      - name: Empacotar arquivo PedeAi-Gestor-iOS.ipa e verificar integridade
         script: |
+          APP_PATH="apps/mobile-admin/ios/App/build/Build/Products/Release-iphoneos/App.app"
+          echo "=== Conteúdo de App.app ==="
+          ls -la "$APP_PATH"
+          echo "=== Bibliotecas dinâmicas (não deve faltar Capacitor.framework) ==="
+          otool -L "$APP_PATH/App"
           mkdir -p build/ios/Payload
-          cp -R apps/mobile-admin/ios/App/build/Build/Products/Release-iphoneos/App.app build/ios/Payload/
+          cp -R "$APP_PATH" build/ios/Payload/
           cd build/ios
           zip -r PedeAi-Gestor-iOS.ipa Payload
+          ls -lh PedeAi-Gestor-iOS.ipa
           rm -rf Payload
     artifacts:
       - build/ios/PedeAi-Gestor-iOS.ipa
