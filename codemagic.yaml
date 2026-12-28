@@ -5,41 +5,35 @@ workflows:
     instance_type: mac_mini_m2
     environment:
       xcode: latest
-      cocoapods: default
     scripts:
-      - name: Preparar ícone oficial e remover dependências CocoaPods (100% nativo Swift)
+      - name: Preparar ícone oficial e gerar projeto Xcode SwiftUI limpo
         script: |
-          # Aplicar a logo oficial do PedeAí como ícone do aplicativo iOS (1024x1024 PNG)
-          sips -s format png -z 1024 1024 public/assets/brand/pedeai-logo.jpg --out apps/mobile-admin/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
-          cd apps/mobile-admin/ios/App
-          # Remove referências de Pods_App.framework para compilar 100% puro UIKit + WebKit (zero crash no Sideloadly!)
-          pod deintegrate || true
-          # Satisfaz recursos herdados do pbxproj sem depender do Capacitor
-          mkdir -p App/public
-          cp ../../www/index.html App/public/index.html
-          cp ../../capacitor.config.json App/capacitor.config.json
-          echo '<?xml version="1.0" encoding="utf-8"?><widget id="com.pedeai.gestor" version="1.0.0"></widget>' > App/config.xml
-      - name: Compilar aplicativo iOS 100% nativo Swift (UIKit + WKWebView)
+          # Converter a logo oficial do PedeAí para AppIcon 1024x1024 PNG
+          sips -s format png -z 1024 1024 public/assets/brand/pedeai-logo.jpg --out apps/mobile-admin/ios-native/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          # Instalar xcodegen e gerar projeto SwiftUI 100% nativo (zero CocoaPods, zero Capacitor, zero crash)
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          cd apps/mobile-admin/ios-native
+          xcodegen generate
+      - name: Compilar PedeAí Gestor 100% nativo SwiftUI (arm64 iphoneos)
         script: |
-          cd apps/mobile-admin/ios/App
-          xcodebuild -project App.xcodeproj \
-            -scheme App \
+          cd apps/mobile-admin/ios-native
+          xcodebuild -project PedeAiGestor.xcodeproj \
+            -scheme PedeAiGestor \
             -configuration Release \
             -sdk iphoneos \
+            -arch arm64 \
             -derivedDataPath build \
-            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
-            ENABLE_USER_SCRIPT_SANDBOXING=NO \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             build
       - name: Empacotar PedeAi-Gestor-iOS.ipa e validar binário
         script: |
-          APP_PATH="apps/mobile-admin/ios/App/build/Build/Products/Release-iphoneos/App.app"
-          echo "=== Conteúdo de App.app ==="
+          APP_PATH="apps/mobile-admin/ios-native/build/Build/Products/Release-iphoneos/PedeAiGestor.app"
+          echo "=== Conteúdo do bundle ==="
           ls -la "$APP_PATH"
-          echo "=== Dependências dinâmicas (somente bibliotecas nativas do iOS!) ==="
-          otool -L "$APP_PATH/App"
+          echo "=== Bibliotecas vinculadas (apenas Apple iOS nativas!) ==="
+          otool -L "$APP_PATH/PedeAiGestor"
           mkdir -p build/ios/Payload
           cp -R "$APP_PATH" build/ios/Payload/
           cd build/ios
