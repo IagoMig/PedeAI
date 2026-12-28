@@ -58,11 +58,20 @@ export function extractRequestedModifiers(
   }
 
   // Verificar menção positiva (não precedida de "sem ") a cada adicional do produto
+  const prodNameNorm = normalizeText(product.name);
   for (const mod of product.modifiers) {
     const modNorm = normalizeText(mod.name);
     const modTokens = tokenize(mod.name, true);
     const negativePattern = new RegExp(`\\bsem\\s+${modNorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
     if (negativePattern.test(normClause)) continue;
+
+    // Se o nome do adicional já faz parte do nome do próprio produto (ex: "Bacon" em "Brócolis com Bacon" ou "Bacon"),
+    // só adicionar como extra se o cliente pediu explicitamente "extra", "adicional", "dobro" ou "mais"!
+    const modAlreadyInProductName =
+      prodNameNorm.includes(modNorm) ||
+      (modTokens.length > 0 && modTokens.every((t) => prodNameNorm.includes(t)));
+    const hasExplicitExtraWord = /\b(extra|adicional|dobro|mais)\b/.test(normClause);
+    if (modAlreadyInProductName && !hasExplicitExtraWord) continue;
 
     const exactHit = normClause.includes(modNorm);
     const tokenHit =
@@ -149,7 +158,16 @@ function scoreProductCandidate(queryNorm: string, product: ProductRecord): numbe
   if (qCompact === pCompact || cleanQuery === pNorm) {
     best = Math.max(best, 1.0);
   } else if (cleanQuery.includes(pNorm) || (pCompact.length >= 4 && qCompact.includes(pCompact))) {
-    best = Math.max(best, 0.96);
+    // Só dar 0.96 se todos os tokens relevantes da frase forem explicados pelo produto + categoria.
+    // Ex: "batata de brocolis com bacon" NÃO deve dar 0.96 para o produto "Bacon" (pois "brocolis" sobrou!).
+    const unexplainedTokens = qTokens.filter(
+      (qt) =>
+        qt.length >= 2 &&
+        !(product.variants.length > 0 && Object.values(SIZE_ALIASES).some((arr) => arr.includes(qt))) &&
+        !pTokens.some((pt) => tokenMatches(qt, pt)) &&
+        !catTokens.some((ct) => tokenMatches(qt, ct))
+    );
+    best = Math.max(best, unexplainedTokens.length === 0 ? 0.96 : 0.7);
   }
 
   // 2. Sinônimos aprovados do produto

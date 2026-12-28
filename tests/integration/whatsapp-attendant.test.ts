@@ -876,6 +876,11 @@ describe('PedeAí Atendente Inteligente de WhatsApp — Cenários Obrigatórios 
           [tenantAId, cat]
         )
       ).rows[0].id;
+      await tx.query(
+        `INSERT INTO public.products (tenant_id, category_id, name, price_cents, availability_status)
+         VALUES ($1, $2, 'Bacon', 3490, 'active')`,
+        [tenantAId, cat]
+      );
       return p;
     });
 
