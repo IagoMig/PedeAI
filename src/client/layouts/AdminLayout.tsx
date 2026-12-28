@@ -31,6 +31,7 @@ import {
 import { BrandMark } from './PublicSiteLayout';
 import { useAuth } from '../lib/auth-context';
 import { apiFetch, playOrderAlertChime, playWaiterCallBell } from '../lib/api';
+import { canAccessRoute } from '../lib/rbac';
 import { useToast } from '../design-system';
 
 interface NavItem {
@@ -135,8 +136,11 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   })();
   const visibleNavGroups = NAV_GROUPS.map((group) => ({
     ...group,
-    items: isMobileApp ? group.items.filter((item) => item.to !== '/app/impressao') : group.items,
-  }));
+    items: group.items.filter((item) => {
+      if (isMobileApp && item.to === '/app/impressao') return false;
+      return canAccessRoute(user, item.to);
+    }),
+  })).filter((group) => group.items.length > 0);
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
   const lastSoundAtRef = useRef<number>(0);
 
@@ -265,7 +269,15 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         ))}
       </nav>
 
-      <div className="border-t border-white/10 p-3 shrink-0 space-y-1">
+      <div className="border-t border-white/10 p-3 shrink-0 space-y-1.5">
+        {user && (
+          <div className="px-3 py-2 rounded-xl bg-white/5 border border-white/10">
+            <p className="text-xs font-semibold text-white truncate">{user.fullName}</p>
+            <p className="text-[11px] text-white/65 truncate">
+              Cargo: {user.activeRoleName || user.activeRoleSlug || 'Equipe'}
+            </p>
+          </div>
+        )}
         {activeTenant && (
           <Link
             to={`/${activeTenant.slug}`}

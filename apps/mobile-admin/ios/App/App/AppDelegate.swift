@@ -1,49 +1,165 @@
 import UIKit
-import Capacitor
+import WebKit
 
-@UIApplicationMain
+@main
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
     var window: UIWindow?
 
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+    ) -> Bool {
+        let win = UIWindow(frame: UIScreen.main.bounds)
+        win.backgroundColor = UIColor(red: 61/255.0, green: 13/255.0, blue: 27/255.0, alpha: 1.0)
+        win.rootViewController = PedeAiWebViewController()
+        win.makeKeyAndVisible()
+        self.window = win
         return true
     }
+}
 
-    func applicationWillResignActive(_ application: UIApplication) {
-        // Sent when the application is about to move from active to inactive state. This can occur for certain types of temporary interruptions (such as an incoming phone call or SMS message) or when the user quits the application and it begins the transition to the background state.
-        // Use this method to pause ongoing tasks, disable timers, and invalidate graphics rendering callbacks. Games should use this method to pause the game.
+final class PedeAiWebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+
+    private let appURL = URL(string: "https://pede-ai-phi.vercel.app/app?mobile_app=1")!
+    private var webView: WKWebView!
+    private let refreshControl = UIRefreshControl()
+    private let loader = UIActivityIndicatorView(style: .large)
+    private let errorStack = UIStackView()
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        return .lightContent
     }
 
-    func applicationDidEnterBackground(_ application: UIApplication) {
-        // Use this method to release shared resources, save user data, invalidate timers, and store enough application state information to restore your application to its current state in case it is terminated later.
-        // If your application supports background execution, this method is called instead of applicationWillTerminate: when the user quits.
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(red: 61/255.0, green: 13/255.0, blue: 27/255.0, alpha: 1.0)
+
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.applicationNameForUserAgent = "PedeAiMobileAdmin/1.0"
+
+        webView = WKWebView(frame: .zero, configuration: config)
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.isOpaque = false
+        webView.backgroundColor = UIColor(red: 21/255.0, green: 17/255.0, blue: 18/255.0, alpha: 1.0)
+        webView.scrollView.backgroundColor = UIColor(red: 21/255.0, green: 17/255.0, blue: 18/255.0, alpha: 1.0)
+        webView.allowsBackForwardNavigationGestures = true
+
+        refreshControl.tintColor = .white
+        refreshControl.addTarget(self, action: #selector(handleRefresh), for: .valueChanged)
+        webView.scrollView.refreshControl = refreshControl
+
+        view.addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+
+        loader.color = .white
+        loader.translatesAutoresizingMaskIntoConstraints = false
+        loader.startAnimating()
+        view.addSubview(loader)
+        NSLayoutConstraint.activate([
+            loader.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            loader.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+        ])
+
+        setupErrorOverlay()
+        loadPanel()
     }
 
-    func applicationWillEnterForeground(_ application: UIApplication) {
-        // Called as part of the transition from the background to the active state; here you can undo many of the changes made on entering the background.
+    private func setupErrorOverlay() {
+        errorStack.axis = .vertical
+        errorStack.alignment = .center
+        errorStack.spacing = 14
+        errorStack.isHidden = true
+        errorStack.translatesAutoresizingMaskIntoConstraints = false
+
+        let titleLabel = UILabel()
+        titleLabel.text = "Sem conexão com o PedeAí"
+        titleLabel.textColor = .white
+        titleLabel.font = .systemFont(ofSize: 18, weight: .bold)
+
+        let subLabel = UILabel()
+        subLabel.text = "Verifique sua internet e tente novamente."
+        subLabel.textColor = UIColor.white.withAlphaComponent(0.75)
+        subLabel.font = .systemFont(ofSize: 14)
+
+        let retryBtn = UIButton(type: .system)
+        retryBtn.setTitle("Tentar novamente", for: .normal)
+        retryBtn.setTitleColor(UIColor(red: 61/255.0, green: 13/255.0, blue: 27/255.0, alpha: 1.0), for: .normal)
+        retryBtn.backgroundColor = .white
+        retryBtn.titleLabel?.font = .systemFont(ofSize: 15, weight: .bold)
+        retryBtn.layer.cornerRadius = 12
+        retryBtn.contentEdgeInsets = UIEdgeInsets(top: 12, left: 24, bottom: 12, right: 24)
+        retryBtn.addTarget(self, action: #selector(loadPanel), for: .touchUpInside)
+
+        errorStack.addArrangedSubview(titleLabel)
+        errorStack.addArrangedSubview(subLabel)
+        errorStack.addArrangedSubview(retryBtn)
+        view.addSubview(errorStack)
+
+        NSLayoutConstraint.activate([
+            errorStack.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            errorStack.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            errorStack.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
+            errorStack.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -24),
+        ])
     }
 
-    func applicationDidBecomeActive(_ application: UIApplication) {
-        // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
+    @objc private func loadPanel() {
+        errorStack.isHidden = true
+        loader.startAnimating()
+        webView.load(URLRequest(url: appURL, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
     }
 
-    func applicationWillTerminate(_ application: UIApplication) {
-        // Called when the application is about to terminate. Save data if appropriate. See also applicationDidEnterBackground:.
+    @objc private func handleRefresh() {
+        if webView.url != nil {
+            webView.reload()
+        } else {
+            loadPanel()
+        }
     }
 
-    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-        // Called when the app was launched with a url. Feel free to add additional processing here,
-        // but if you want the App API to support tracking app url opens, make sure to keep this call
-        return ApplicationDelegateProxy.shared.application(app, open: url, options: options)
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        loader.stopAnimating()
+        refreshControl.endRefreshing()
+        errorStack.isHidden = true
     }
 
-    func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
-        // Called when the app was launched with an activity, including Universal Links.
-        // Feel free to add additional processing here, but if you want the App API to support
-        // tracking app url opens, make sure to keep this call
-        return ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        loader.stopAnimating()
+        refreshControl.endRefreshing()
     }
 
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        loader.stopAnimating()
+        refreshControl.endRefreshing()
+        if (error as NSError).code != NSURLErrorCancelled {
+            errorStack.isHidden = false
+        }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if navigationAction.targetFrame == nil, let url = navigationAction.request.url {
+            if url.host == appURL.host {
+                webView.load(URLRequest(url: url))
+            } else {
+                UIApplication.shared.open(url)
+            }
+        }
+        return nil
+    }
 }

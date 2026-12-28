@@ -1,6 +1,7 @@
 import React from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './lib/auth-context';
+import { canAccessRoute, getDefaultRouteForRole } from './lib/rbac';
 import { AdminLayout } from './layouts/AdminLayout';
 import { LandingPage } from './pages/public-site/LandingPage';
 import {
@@ -39,9 +40,16 @@ import { PlatformAdminPage } from './pages/platform/PlatformAdminPage';
 
 function RequireTenantRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
+  const loc = useLocation();
   if (loading) return <div className="min-h-screen flex items-center justify-center text-sm text-[#6B6B6B]">Carregando...</div>;
   if (!user) return <Navigate to="/login" replace />;
   if (!user.activeTenantId) return <Navigate to={user.isPlatformAdmin ? '/platform' : '/onboarding'} replace />;
+  if (!canAccessRoute(user, loc.pathname)) {
+    const fallback = getDefaultRouteForRole(user.activeRoleSlug);
+    if (fallback !== loc.pathname) {
+      return <Navigate to={fallback} replace />;
+    }
+  }
   return <AdminLayout>{children}</AdminLayout>;
 }
 
