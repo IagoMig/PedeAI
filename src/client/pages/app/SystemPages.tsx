@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Check, Upload, ExternalLink } from 'lucide-react';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, playOrderAlertChime, playWaiterCallBell } from '../../lib/api';
 import { formatBRL, parseBRLToCents } from '../../../shared/utils';
 import { Badge, Button, Field, Input, Modal, PageHeader, RestaurantLogo, Select, useToast } from '../../design-system';
 
@@ -419,6 +419,42 @@ export function SettingsPage() {
     }
   }
 
+  const WEEKDAYS = [
+    { key: 'mon', label: 'Segunda-feira' },
+    { key: 'tue', label: 'Terça-feira' },
+    { key: 'wed', label: 'Quarta-feira' },
+    { key: 'thu', label: 'Quinta-feira' },
+    { key: 'fri', label: 'Sexta-feira' },
+    { key: 'sat', label: 'Sábado' },
+    { key: 'sun', label: 'Domingo' },
+  ];
+
+  const defaultBusinessHours = (): Record<string, { open: string; close: string; enabled: boolean }> => ({
+    mon: { open: '18:00', close: '23:30', enabled: true },
+    tue: { open: '18:00', close: '23:30', enabled: true },
+    wed: { open: '18:00', close: '23:30', enabled: true },
+    thu: { open: '18:00', close: '23:30', enabled: true },
+    fri: { open: '18:00', close: '23:30', enabled: true },
+    sat: { open: '18:00', close: '23:30', enabled: true },
+    sun: { open: '18:00', close: '23:30', enabled: true },
+  });
+
+  const normalizedBusinessHours = (raw: any): Record<string, { open: string; close: string; enabled: boolean }> => {
+    const base = defaultBusinessHours();
+    if (raw && typeof raw === 'object' && Object.keys(raw).length > 0) {
+      for (const { key } of WEEKDAYS) {
+        if (raw[key]) {
+          base[key] = {
+            open: raw[key].open || '18:00',
+            close: raw[key].close || '23:30',
+            enabled: Boolean(raw[key].enabled),
+          };
+        }
+      }
+    }
+    return base;
+  };
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -441,6 +477,7 @@ export function SettingsPage() {
             packagingFeeCents: Number(form.packaging_fee_cents),
             serviceFeeBps: Number(form.service_fee_bps),
             isActive: Boolean(form.is_active),
+            businessHours: normalizedBusinessHours(form.business_hours),
           },
         }
       );
@@ -626,13 +663,129 @@ export function SettingsPage() {
             />
             Loja aberta e visível em /{form.slug}
           </label>
+        </section>
 
-          <div className="pt-2">
-            <Button type="submit" size="lg" disabled={saving}>
-              {saving ? 'Salvando...' : 'Salvar alterações'}
+        {/* HORÁRIO DE FUNCIONAMENTO E DIAS */}
+        <section className="surface-elevated p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-[#252525]">Dias e horários de funcionamento</h2>
+              <p className="text-xs text-[#6B6B6B] mt-0.5">
+                Define os dias abertos e o horário da loja (também utilizado pelo atendente de WhatsApp no fuso de Brasília).
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                const cur = normalizedBusinessHours(form.business_hours);
+                const firstEnabled =
+                  WEEKDAYS.map((w) => cur[w.key]).find((d) => d.enabled) || {
+                    open: '18:00',
+                    close: '23:30',
+                    enabled: true,
+                  };
+                const next: Record<string, { open: string; close: string; enabled: boolean }> = {};
+                for (const { key } of WEEKDAYS) {
+                  next[key] = { ...cur[key], open: firstEnabled.open, close: firstEnabled.close };
+                }
+                setForm({ ...form, business_hours: next });
+                toast('Horário aplicado para todos os dias.', 'info');
+              }}
+            >
+              Replicar horário p/ todos os dias
+            </Button>
+          </div>
+
+          <div className="divide-y divide-[#E5E3DF] border border-[#E5E3DF] rounded-xl overflow-hidden">
+            {WEEKDAYS.map(({ key, label }) => {
+              const hoursMap = normalizedBusinessHours(form.business_hours);
+              const day = hoursMap[key];
+              return (
+                <div
+                  key={key}
+                  className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <label className="flex items-center gap-2.5 min-w-[140px] cursor-pointer text-[#252525] font-medium">
+                    <input
+                      type="checkbox"
+                      checked={day.enabled}
+                      className="accent-[#5B1728] h-4 w-4"
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          business_hours: {
+                            ...hoursMap,
+                            [key]: { ...day, enabled: e.target.checked },
+                          },
+                        })
+                      }
+                    />
+                    {label}
+                  </label>
+                  {day.enabled ? (
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="time"
+                        value={day.open}
+                        className="w-28"
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            business_hours: {
+                              ...hoursMap,
+                              [key]: { ...day, open: e.target.value },
+                            },
+                          })
+                        }
+                      />
+                      <span className="text-[#6B6B6B]">às</span>
+                      <Input
+                        type="time"
+                        value={day.close}
+                        className="w-28"
+                        onChange={(e) =>
+                          setForm({
+                            ...form,
+                            business_hours: {
+                              ...hoursMap,
+                              [key]: { ...day, close: e.target.value },
+                            },
+                          })
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <span className="text-[#6B6B6B] font-medium">Fechado</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* TESTE DOS ALERTAS SONOROS */}
+        <section className="surface-elevated p-6 space-y-3">
+          <h2 className="text-base font-bold text-[#252525]">Alertas sonoros da operação</h2>
+          <p className="text-xs text-[#6B6B6B]">
+            Sons altos e distintos para você identificar imediatamente se chegou um novo pedido ou um chamado de garçom.
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button type="button" variant="secondary" size="sm" onClick={() => playOrderAlertChime()}>
+              Testar som de Novo Pedido (sino escolar)
+            </Button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => playWaiterCallBell()}>
+              Testar som de Chamar Garçom (sino de balcão)
             </Button>
           </div>
         </section>
+
+        <div>
+          <Button type="submit" size="lg" disabled={saving}>
+            {saving ? 'Salvando...' : 'Salvar alterações'}
+          </Button>
+        </div>
       </form>
     </div>
   );

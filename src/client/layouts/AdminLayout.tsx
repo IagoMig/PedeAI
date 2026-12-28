@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -30,7 +30,7 @@ import {
 } from 'lucide-react';
 import { BrandMark } from './PublicSiteLayout';
 import { useAuth } from '../lib/auth-context';
-import { apiFetch, playOrderAlertChime } from '../lib/api';
+import { apiFetch, playOrderAlertChime, playWaiterCallBell } from '../lib/api';
 import { useToast } from '../design-system';
 
 interface NavItem {
@@ -114,25 +114,48 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
   const activeTenant = user?.tenants.find((t) => t.id === user.activeTenantId);
   const isOrdersImmersive = loc.pathname.startsWith('/app/pedidos');
+  const seenNotifIdsRef = useRef<Set<string> | null>(null);
+  const lastSoundAtRef = useRef<number>(0);
 
-  const loadNotifications = () => {
+  const loadNotifications = (allowSound = false) => {
     apiFetch<{ notifications: any[]; unreadCount: number }>('/api/v1/tenant/notifications')
       .then((d) => {
-        setNotifications(d.notifications);
+        const list = d.notifications || [];
+        if (seenNotifIdsRef.current === null) {
+          seenNotifIdsRef.current = new Set(list.map((n: any) => String(n.id)));
+        } else {
+          const fresh = list.filter((n: any) => !n.is_read && !seenNotifIdsRef.current!.has(String(n.id)));
+          list.forEach((n: any) => seenNotifIdsRef.current!.add(String(n.id)));
+          if (allowSound && soundOn && fresh.length > 0 && Date.now() - lastSoundAtRef.current > 2500) {
+            const hasWaiter = fresh.some((n: any) => /gar[çc]om|mesa/i.test(`${n.type || ''} ${n.title || ''}`));
+            lastSoundAtRef.current = Date.now();
+            if (hasWaiter) {
+              playWaiterCallBell();
+              toast(fresh[0].title || 'Chamado de garçom na mesa!', 'info');
+            } else {
+              playOrderAlertChime();
+              toast(fresh[0].title || 'Novo pedido recebido!', 'info');
+            }
+          }
+        }
+        setNotifications(list);
         setUnread(d.unreadCount);
       })
       .catch(() => undefined);
   };
 
   useEffect(() => {
-    loadNotifications();
+    loadNotifications(false);
     const es = new EventSource('/api/v1/tenant/events/stream', { withCredentials: true });
     es.addEventListener('order.confirmed', (e: MessageEvent) => {
       try {
         const parsed = JSON.parse(e.data);
         toast(`Novo pedido #${parsed.payload?.orderNumber || ''}`, 'info');
-        if (soundOn) playOrderAlertChime();
-        loadNotifications();
+        if (soundOn) {
+          lastSoundAtRef.current = Date.now();
+          playOrderAlertChime();
+        }
+        loadNotifications(false);
       } catch {
         // ignore
       }
@@ -141,16 +164,19 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       try {
         const parsed = JSON.parse(e.data);
         toast(parsed.payload?.title || 'Chamado de garçom na mesa!', 'info');
-        if (soundOn) playOrderAlertChime();
-        loadNotifications();
+        if (soundOn) {
+          lastSoundAtRef.current = Date.now();
+          playWaiterCallBell();
+        }
+        loadNotifications(false);
       } catch {
         // ignore
       }
     });
-    // Poll leve de fallback para ambientes serverless (garante alerta de garçom/pedidos em tempo real)
+    // Poll leve de fallback para ambientes serverless (garante alerta sonoro de garçom/pedidos em tempo real)
     const poll = setInterval(() => {
-      loadNotifications();
-    }, 12000);
+      loadNotifications(true);
+    }, 10000);
     return () => {
       clearInterval(poll);
       es.close();
