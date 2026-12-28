@@ -61,27 +61,27 @@ deliveryRouter.post('/delivery/zones/import', requirePermission('settings.manage
       if (body.replaceExisting && lookup.neighborhoods.length > 0) {
         await tx.query('DELETE FROM public.delivery_zones WHERE tenant_id = $1', [tenantId]);
       }
-      let added = 0;
-      for (const n of lookup.neighborhoods) {
-        const r = await tx.query(
-          `INSERT INTO public.delivery_zones (tenant_id, municipality, state, neighborhood, fee_cents, min_order_cents, estimated_minutes, source, is_active)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true)
-           ON CONFLICT (tenant_id, municipality, neighborhood) DO NOTHING
-           RETURNING id`,
-          [
-            tenantId,
-            lookup.municipality,
-            lookup.state,
-            n,
-            body.defaultFeeCents,
-            body.defaultMinOrderCents,
-            body.defaultEstimatedMinutes,
-            lookup.source,
-          ]
-        );
-        if (r.rows[0]) added += 1;
+      if (lookup.neighborhoods.length === 0) {
+        return { added: 0, totalFound: 0, source: lookup.source };
       }
-      return { added, totalFound: lookup.neighborhoods.length, source: lookup.source };
+      const r = await tx.query(
+        `INSERT INTO public.delivery_zones (tenant_id, municipality, state, neighborhood, fee_cents, min_order_cents, estimated_minutes, source, is_active)
+         SELECT $1, $2, $3, n, $5, $6, $7, $8, true
+         FROM unnest($4::text[]) AS t(n)
+         ON CONFLICT (tenant_id, municipality, neighborhood) DO NOTHING
+         RETURNING id`,
+        [
+          tenantId,
+          lookup.municipality,
+          lookup.state,
+          lookup.neighborhoods,
+          body.defaultFeeCents,
+          body.defaultMinOrderCents,
+          body.defaultEstimatedMinutes,
+          lookup.source,
+        ]
+      );
+      return { added: r.rows.length, totalFound: lookup.neighborhoods.length, source: lookup.source };
     });
     res.status(201).json(imported);
   } catch (err) {

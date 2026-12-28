@@ -1,3 +1,5 @@
+import { VALE_PARAIBA_NEIGHBORHOODS } from '../data/vale-paraiba-neighborhoods.js';
+
 export type AdapterStatus = 'connected_live' | 'sandbox_local' | 'awaiting_credentials' | 'error';
 
 export interface AdapterDescriptor {
@@ -511,7 +513,7 @@ async function fetchLiveNeighborhoodsFromProviders(
       return {
         municipality: ibgeCityName,
         state: resolvedState || 'SP',
-        neighborhoods: list.slice(0, 250),
+        neighborhoods: list.slice(0, 1000),
         source: osmNames.length > 0 ? 'osm_ibge_real' : 'viacep_ibge_real',
       };
     }
@@ -521,11 +523,31 @@ async function fetchLiveNeighborhoodsFromProviders(
   return null;
 }
 
+const CITY_ALIASES: Record<string, string> = {
+  sjc: 'sao jose dos campos',
+  'sao jose': 'sao jose dos campos',
+  's. j. dos campos': 'sao jose dos campos',
+  's j dos campos': 'sao jose dos campos',
+  'sj dos campos': 'sao jose dos campos',
+};
+
 export async function lookupNeighborhoodsByCity(
   municipality: string,
   state?: string
 ): Promise<{ municipality: string; state: string; neighborhoods: string[]; source: string }> {
-  const key = normalizeCityKey(municipality);
+  const rawKey = normalizeCityKey(municipality);
+  const key = CITY_ALIASES[rawKey] ?? rawKey;
+
+  // Base completa verificada (OSM + Correios/ViaCEP) para cidades prioritárias do Vale do Paraíba
+  const valeCity = VALE_PARAIBA_NEIGHBORHOODS[key];
+  if (valeCity && (!state || state.toUpperCase() === valeCity.state)) {
+    return {
+      municipality: valeCity.municipality,
+      state: valeCity.state,
+      neighborhoods: [...valeCity.neighborhoods],
+      source: 'osm_viacep_complete_br',
+    };
+  }
 
   const live = await fetchLiveNeighborhoodsFromProviders(municipality, state);
   if (live) {
