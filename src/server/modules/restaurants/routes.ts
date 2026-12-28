@@ -97,18 +97,19 @@ restaurantsRouter.post('/onboarding/restaurant', requireAuth, async (req, res, n
     let autoImportedNeighborhoods = 0;
     if (body.city && body.city.trim().length >= 2) {
       const lookup = await lookupNeighborhoodsByCity(body.city.trim(), body.state?.toUpperCase());
-      await db.withTenantTx({ userId: req.auth!.userId, tenantId: created.id }, async (tx) => {
-        for (const nb of lookup.neighborhoods) {
+      if (lookup.neighborhoods.length > 0) {
+        await db.withTenantTx({ userId: req.auth!.userId, tenantId: created.id }, async (tx) => {
           const r = await tx.query(
             `INSERT INTO public.delivery_zones (tenant_id, municipality, state, neighborhood, fee_cents, min_order_cents, estimated_minutes, source, is_active)
-             VALUES ($1,$2,$3,$4,700,2500,$5,$6,true)
+             SELECT $1, $2, $3, n, 700, 2500, $5, $6, true
+             FROM unnest($4::text[]) AS t(n)
              ON CONFLICT (tenant_id, municipality, neighborhood) DO NOTHING
              RETURNING id`,
-            [created.id, lookup.municipality, lookup.state, nb, body.prepTimeMinutes || 35, lookup.source]
+            [created.id, lookup.municipality, lookup.state, lookup.neighborhoods, body.prepTimeMinutes || 35, lookup.source]
           );
-          if (r.rows[0]) autoImportedNeighborhoods += 1;
-        }
-      });
+          autoImportedNeighborhoods = r.rows.length;
+        });
+      }
     }
 
     res.status(201).json({ restaurant: created, autoImportedNeighborhoods });
@@ -249,18 +250,19 @@ restaurantsRouter.patch('/restaurant', requireTenant, requirePermission('setting
     if (newCity && newCity.length >= 2 && newCity.toLowerCase() !== (updated.prevCity || '').trim().toLowerCase()) {
       const resolvedUf = String(body.state || (updated.updated as any)?.state || 'SP').toUpperCase();
       const lookup = await lookupNeighborhoodsByCity(newCity, resolvedUf);
-      await db.withTenantTx({ userId, tenantId }, async (tx) => {
-        for (const nb of lookup.neighborhoods) {
+      if (lookup.neighborhoods.length > 0) {
+        await db.withTenantTx({ userId, tenantId }, async (tx) => {
           const ins = await tx.query(
             `INSERT INTO public.delivery_zones (tenant_id, municipality, state, neighborhood, fee_cents, min_order_cents, estimated_minutes, source, is_active)
-             VALUES ($1,$2,$3,$4,700,2500,40,$5,true)
+             SELECT $1, $2, $3, n, 700, 2500, 40, $5, true
+             FROM unnest($4::text[]) AS t(n)
              ON CONFLICT (tenant_id, municipality, neighborhood) DO NOTHING
              RETURNING id`,
-            [tenantId, lookup.municipality, lookup.state, nb, lookup.source]
+            [tenantId, lookup.municipality, lookup.state, lookup.neighborhoods, lookup.source]
           );
-          if (ins.rows[0]) autoImportedNeighborhoods += 1;
-        }
-      });
+          autoImportedNeighborhoods = ins.rows.length;
+        });
+      }
     }
 
     res.json({ restaurant: updated.updated, autoImportedNeighborhoods });
