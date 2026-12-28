@@ -1,0 +1,36 @@
+workflows:
+  pedeai-ios-gestor:
+    name: PedeAí Gestor — iOS (.ipa)
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      node: 20
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Instalar dependências do Capacitor e sincronizar iOS
+        script: |
+          cd apps/mobile-admin
+          npm install
+          npx cap sync ios
+      - name: Compilar aplicativo iOS (sem assinatura)
+        script: |
+          cd apps/mobile-admin/ios/App
+          xcodebuild -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+      - name: Empacotar arquivo PedeAi-Gestor-iOS.ipa
+        script: |
+          mkdir -p build/ios/Payload
+          cp -R apps/mobile-admin/ios/App/build/Build/Products/Release-iphoneos/App.app build/ios/Payload/
+          cd build/ios
+          zip -r PedeAi-Gestor-iOS.ipa Payload
+          rm -rf Payload
+    artifacts:
+      - build/ios/PedeAi-Gestor-iOS.ipa
