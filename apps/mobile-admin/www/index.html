@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>PedeAí Gestor</title>
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: #3D0D1B;
+        color: #FFFFFF;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+      }
+      .wrap { padding: 24px; max-width: 320px; }
+      h1 { font-size: 24px; margin: 0 0 8px; }
+      p { font-size: 14px; opacity: 0.85; line-height: 1.5; margin: 0 0 20px; }
+      button {
+        background: #FFFFFF;
+        color: #3D0D1B;
+        border: none;
+        border-radius: 12px;
+        padding: 12px 22px;
+        font-weight: 700;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>PedeAí Gestor</h1>
+      <p>Conectando ao painel do seu restaurante...</p>
+      <button onclick="window.location.href='https://pede-ai-phi.vercel.app/app?mobile_app=1'">
+        Abrir painel
+      </button>
+    </div>
+    <script>
+      setTimeout(function () {
+        window.location.href = 'https://pede-ai-phi.vercel.app/app?mobile_app=1';
+      }, 400);
+    </script>
+  </body>
+</html>

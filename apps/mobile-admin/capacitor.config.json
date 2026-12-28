@@ -1,0 +1,25 @@
+{
+  "appId": "com.pedeai.gestor",
+  "appName": "PedeAí Gestor",
+  "webDir": "www",
+  "backgroundColor": "#3D0D1B",
+  "appendUserAgent": "PedeAiMobileAdmin/1.0",
+  "server": {
+    "url": "https://pede-ai-phi.vercel.app/app?mobile_app=1",
+    "cleartext": false,
+    "allowNavigation": [
+      "pede-ai-phi.vercel.app",
+      "*.vercel.app"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#3D0D1B",
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "ios": {
+    "backgroundColor": "#3D0D1B",
+    "contentInset": "automatic",
+    "allowsLinkPreview": false
+  }
+}

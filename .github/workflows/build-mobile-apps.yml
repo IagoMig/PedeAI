@@ -1,0 +1,101 @@
+name: Build PedeAí Gestor (Android APK & iOS)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mobile-admin/**'
+      - '.github/workflows/build-mobile-apps.yml'
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Capacitor dependencies & sync Android
+        working-directory: apps/mobile-admin
+        run: |
+          npm install
+          npx cap sync android
+
+      - name: Build Android APK (Debug installable)
+        working-directory: apps/mobile-admin/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Rename APK
+        run: |
+          mkdir -p dist-mobile
+          cp apps/mobile-admin/android/app/build/outputs/apk/debug/app-debug.apk dist-mobile/PedeAi-Gestor-Android.apk
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PedeAi-Gestor-Android-APK
+          path: dist-mobile/PedeAi-Gestor-Android.apk
+          retention-days: 30
+
+  build-ios-app:
+    name: iOS App (.ipa unsigned)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Capacitor dependencies & sync iOS
+        working-directory: apps/mobile-admin
+        run: |
+          npm install
+          npx cap sync ios
+
+      - name: Build unsigned iOS app bundle
+        working-directory: apps/mobile-admin/ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned .ipa
+        run: |
+          mkdir -p dist-mobile/Payload
+          cp -R apps/mobile-admin/ios/App/build/Build/Products/Release-iphoneos/App.app dist-mobile/Payload/
+          cd dist-mobile
+          zip -r PedeAi-Gestor-iOS.ipa Payload
+          rm -rf Payload
+
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PedeAi-Gestor-iOS-IPA
+          path: dist-mobile/PedeAi-Gestor-iOS.ipa
+          retention-days: 30

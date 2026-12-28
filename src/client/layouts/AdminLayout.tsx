@@ -114,6 +114,29 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
   const activeTenant = user?.tenants.find((t) => t.id === user.activeTenantId);
   const isOrdersImmersive = loc.pathname.startsWith('/app/pedidos');
+  const isMobileApp = (() => {
+    try {
+      const qs = new URLSearchParams(loc.search);
+      if (qs.get('mobile_app') === '1') {
+        sessionStorage.setItem('pedeai_mobile_app', '1');
+        return true;
+      }
+      if (sessionStorage.getItem('pedeai_mobile_app') === '1') return true;
+      if (typeof navigator !== 'undefined' && navigator.userAgent.includes('PedeAiMobileAdmin')) {
+        return true;
+      }
+      if (typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.()) {
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  })();
+  const visibleNavGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: isMobileApp ? group.items.filter((item) => item.to !== '/app/impressao') : group.items,
+  }));
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
   const lastSoundAtRef = useRef<number>(0);
 
@@ -210,7 +233,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-5 wine-scrollbar">
-        {NAV_GROUPS.map((group) => (
+        {visibleNavGroups.map((group) => (
           <div key={group.label}>
             <p className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-white/45">
               {group.label}

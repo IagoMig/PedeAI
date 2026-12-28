@@ -1,0 +1,19 @@
+{
+  "name": "PedeAí Gestor",
+  "short_name": "PedeAí",
+  "description": "Painel do restaurante PedeAí — pedidos, WhatsApp, salão, cardápio, delivery e gestão.",
+  "start_url": "/app?mobile_app=1",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#3D0D1B",
+  "theme_color": "#3D0D1B",
+  "icons": [
+    {
+      "src": "/assets/brand/pedeai-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
