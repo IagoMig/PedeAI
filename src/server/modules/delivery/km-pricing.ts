@@ -171,7 +171,7 @@ export async function calculateKmDeliveryFee(
       distanceKm: 0,
       billedKm: 0,
       feeCents: 0,
-      reason: 'Não consegui localizar esse endereço/CEP para calcular a distância. Confira o CEP ou nome da rua.',
+      reason: 'Não consegui localizar esse endereço para calcular a distância. Confira o nome da rua e o bairro.',
     };
   }
 

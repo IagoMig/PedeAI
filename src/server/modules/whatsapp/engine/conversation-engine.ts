@@ -640,7 +640,7 @@ export async function runConversationEngine(
       replies.push('No momento estamos trabalhando apenas com retirada no local.');
     } else {
       replies.push(
-        'Para eu consultar a taxa de entrega certinha, me informe seu *endereço completo* (ou bairro e CEP), por favor!'
+        'Para eu consultar a taxa de entrega certinha, me informe seu *endereço completo* (rua, número e bairro), por favor!'
       );
     }
     return finishTurn();
@@ -1309,7 +1309,7 @@ export async function runConversationEngine(
       );
     } else {
       replies.push(
-        `${lead}Beleza! Me passa seu endereço completo com o *bairro* (e CEP, se puder), por favor.`
+        `${lead}Beleza! Me passa seu endereço completo com o *bairro*, por favor.`
       );
     }
     return finishTurn();

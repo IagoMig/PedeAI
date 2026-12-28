@@ -303,7 +303,7 @@ export async function calculateOrderTotals(
         state: input.deliveryAddress?.state || rest.state || 'SP',
       };
       if (!dest.postalCode && !dest.street && !dest.neighborhood) {
-        throw new HttpError(400, 'Informe seu CEP, rua ou bairro para calcular a taxa de entrega por km.');
+        throw new HttpError(400, 'Informe seu endereço completo (rua, número e bairro) para calcular a taxa de entrega.');
       }
       const kmEst = await calculateKmDeliveryFee(kmConfig, dest);
       if (!kmEst.deliverable) {
