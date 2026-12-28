@@ -1,8 +1,13 @@
 import SwiftUI
 import WebKit
+import UserNotifications
 
 @main
 struct PedeAiGestorApp: App {
+    init() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -92,6 +97,7 @@ struct PedeAiWebView: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.applicationNameForUserAgent = "PedeAiMobileAdmin/1.0"
+        config.userContentController.add(context.coordinator, name: "pedeAiNotify")
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
@@ -99,6 +105,9 @@ struct PedeAiWebView: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = UIColor(red: 21/255.0, green: 17/255.0, blue: 18/255.0, alpha: 1.0)
         webView.scrollView.backgroundColor = UIColor(red: 21/255.0, green: 17/255.0, blue: 18/255.0, alpha: 1.0)
+        webView.scrollView.minimumZoomScale = 1.0
+        webView.scrollView.maximumZoomScale = 1.0
+        webView.scrollView.bouncesZoom = false
         webView.allowsBackForwardNavigationGestures = true
 
         let refresh = UIRefreshControl()
@@ -108,24 +117,37 @@ struct PedeAiWebView: UIViewRepresentable {
 
         context.coordinator.webView = webView
         context.coordinator.lastReloadTrigger = reloadTrigger
-        webView.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
+        webView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30))
         return webView
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
         if context.coordinator.lastReloadTrigger != reloadTrigger {
             context.coordinator.lastReloadTrigger = reloadTrigger
-            uiView.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
+            uiView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30))
         }
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         var parent: PedeAiWebView
         weak var webView: WKWebView?
         var lastReloadTrigger: UUID?
 
         init(_ parent: PedeAiWebView) {
             self.parent = parent
+        }
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "pedeAiNotify",
+                  let dict = message.body as? [String: Any] else { return }
+            let title = (dict["title"] as? String) ?? "PedeAí Gestor"
+            let body = (dict["body"] as? String) ?? "Nova notificação no restaurante."
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .defaultCritical
+            let req = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+            UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
         }
 
         @objc func handleRefresh(_ sender: UIRefreshControl) {

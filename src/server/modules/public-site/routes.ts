@@ -553,15 +553,24 @@ publicSiteRouter.post('/table/:qrToken/request', async (req, res, next) => {
           meta.id,
         ]);
       }
+      // Identificar o garçom que abriu a mesa para direcionar a notificação e o modal apenas a ele
+      const sessRow = (
+        await tx.query<{ opened_by: string | null }>(
+          `SELECT opened_by FROM public.table_sessions WHERE table_id = $1 AND tenant_id = $2 AND status <> 'closed' ORDER BY opened_at DESC LIMIT 1`,
+          [meta.id, meta.tenant_id]
+        )
+      ).rows[0];
+      const targetUserId = sessRow?.opened_by ?? null;
+
       const title = type === 'bill' ? `Conta solicitada — ${meta.name}` : `Chamado de garçom — ${meta.name}`;
       const body =
         type === 'bill'
           ? `O cliente da ${meta.name} pediu a conta.`
           : `A ${meta.name} está chamando o garçom.`;
       await tx.query(
-        `INSERT INTO public.notifications (tenant_id, type, title, body, severity, link_url)
-         VALUES ($1,$2,$3,$4,'warning','/app/salao')`,
-        [meta.tenant_id, type === 'bill' ? 'table.bill' : 'table.call_waiter', title, body]
+        `INSERT INTO public.notifications (tenant_id, type, title, body, severity, link_url, target_user_id)
+         VALUES ($1,$2,$3,$4,'warning','/app/salao',$5)`,
+        [meta.tenant_id, type === 'bill' ? 'table.bill' : 'table.call_waiter', title, body, targetUserId]
       );
       eventBus.publish(meta.tenant_id, 'table.call_waiter', {
         tableId: meta.id,
@@ -569,6 +578,7 @@ publicSiteRouter.post('/table/:qrToken/request', async (req, res, next) => {
         type,
         title,
         body,
+        targetUserId,
       });
     });
     res.json({ ok: true });

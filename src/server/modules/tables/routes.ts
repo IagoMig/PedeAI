@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { db } from '../../db/index.js';
 import { requirePermission, requireTenant } from '../auth/middleware.js';
 import { generateOpaqueToken } from '../../lib/security.js';
+import { eventBus } from '../../lib/events.js';
 import { createPersistedOrder, HttpError } from '../orders/order-engine.js';
 
 export const tablesRouter = Router();
@@ -19,6 +20,9 @@ tablesRouter.get('/tables/overview', requirePermission('orders.view'), async (re
         await tx.query(
           `SELECT t.*,
                   (SELECT ts.id FROM public.table_sessions ts WHERE ts.table_id = t.id AND ts.status <> 'closed' ORDER BY ts.opened_at DESC LIMIT 1) AS active_session_id,
+                  (SELECT ts.opened_by FROM public.table_sessions ts WHERE ts.table_id = t.id AND ts.status <> 'closed' ORDER BY ts.opened_at DESC LIMIT 1) AS opened_by_user_id,
+                  (SELECT u.full_name FROM public.table_sessions ts JOIN public.users u ON u.id = ts.opened_by WHERE ts.table_id = t.id AND ts.status <> 'closed' ORDER BY ts.opened_at DESC LIMIT 1) AS opened_by_name,
+                  (SELECT tb.id FROM public.table_sessions ts JOIN public.tabs tb ON tb.table_session_id = ts.id WHERE ts.table_id = t.id AND ts.status <> 'closed' AND tb.status <> 'closed' ORDER BY tb.opened_at DESC LIMIT 1) AS active_tab_id,
                   (SELECT COALESCE(SUM(tb.total_cents - tb.paid_cents), 0)::int
                      FROM public.table_sessions ts
                      JOIN public.tabs tb ON tb.table_session_id = ts.id
@@ -132,12 +136,23 @@ tablesRouter.post('/tables/:id/open', requirePermission('orders.create'), async 
 
     const result = await db.withTenantTx({ userId, tenantId }, async (tx) => {
       const tbl = (
-        await tx.query<{ id: string; code: string; name: string }>(
-          'SELECT id, code, name FROM public.tables WHERE id = $1 AND tenant_id = $2 LIMIT 1',
+        await tx.query<{ id: string; code: string; name: string; status: string }>(
+          'SELECT id, code, name, status FROM public.tables WHERE id = $1 AND tenant_id = $2 FOR UPDATE',
           [req.params.id, tenantId]
         )
       ).rows[0];
       if (!tbl) throw new HttpError(404, 'Mesa não encontrada.');
+
+      const existingOpen = (
+        await tx.query<{ id: string; opened_by: string | null }>(
+          `SELECT id, opened_by FROM public.table_sessions WHERE table_id = $1 AND tenant_id = $2 AND status <> 'closed' LIMIT 1`,
+          [tbl.id, tenantId]
+        )
+      ).rows[0];
+      if (existingOpen) {
+        throw new HttpError(409, 'Esta mesa já está aberta por outro atendimento.');
+      }
+
       const sess = (
         await tx.query<{ id: string }>(
           `INSERT INTO public.table_sessions (tenant_id, table_id, opened_by, guest_count, status)
@@ -153,6 +168,7 @@ tablesRouter.post('/tables/:id/open', requirePermission('orders.create'), async 
         )
       ).rows[0];
       await tx.query(`UPDATE public.tables SET status = 'occupied', updated_at = now() WHERE id = $1`, [tbl.id]);
+      eventBus.publish(tenantId, 'table.updated', { tableId: tbl.id, status: 'occupied', openedBy: userId });
       return { sessionId: sess.id, tab };
     });
     res.status(201).json(result);

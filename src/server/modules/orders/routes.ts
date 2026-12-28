@@ -268,13 +268,15 @@ ordersRouter.patch('/orders/:id/status', requirePermission('orders.status'), asy
         status: string;
         customer_phone: string | null;
         fulfillment_type: string;
+        table_id: string | null;
+        table_session_id: string | null;
       }>(
         `UPDATE public.orders
             SET status = $1,
                 completed_at = CASE WHEN $2 THEN now() ELSE completed_at END,
                 updated_at = now()
           WHERE id = $3 AND tenant_id = $4 AND status <> 'cancelled'
-          RETURNING id, order_number, status, customer_phone, fulfillment_type`,
+          RETURNING id, order_number, status, customer_phone, fulfillment_type, table_id, table_session_id`,
         [status, completed, req.params.id, tenantId]
       );
       if (!r.rows[0]) return null;
@@ -300,11 +302,43 @@ ordersRouter.patch('/orders/:id/status', requirePermission('orders.status'), asy
             WHERE order_id = $1 AND tenant_id = $2`,
           [req.params.id, tenantId]
         );
-        await tx.query(
-          `INSERT INTO public.notifications (tenant_id, type, title, body, severity, link_url)
-           VALUES ($1,'order.ready',$2,'Pedido pronto para retirada ou despacho.','success','/app/pedidos')`,
-          [tenantId, `Pedido #${r.rows[0].order_number} pronto`]
-        );
+        if (r.rows[0].table_id || r.rows[0].table_session_id) {
+          const tblMeta = (
+            await tx.query<{ table_name: string | null; opened_by: string | null }>(
+              `SELECT tbl.name AS table_name, ts.opened_by
+                 FROM public.tables tbl
+                 LEFT JOIN public.table_sessions ts
+                   ON ts.id = COALESCE($2::uuid, (SELECT id FROM public.table_sessions WHERE table_id = tbl.id AND status <> 'closed' ORDER BY opened_at DESC LIMIT 1))
+                WHERE tbl.id = $1
+                LIMIT 1`,
+              [r.rows[0].table_id, r.rows[0].table_session_id]
+            )
+          ).rows[0];
+          const tableName = tblMeta?.table_name || 'Mesa';
+          const targetUserId = tblMeta?.opened_by ?? null;
+          const title = `Pedido #${r.rows[0].order_number} pronto — ${tableName}`;
+          const body = `Retire na cozinha e leve para ${tableName}.`;
+          await tx.query(
+            `INSERT INTO public.notifications (tenant_id, type, title, body, severity, link_url, target_user_id)
+             VALUES ($1,'table.order_ready',$2,$3,'success','/app/salao',$4)`,
+            [tenantId, title, body, targetUserId]
+          );
+          eventBus.publish(tenantId, 'table.order_ready', {
+            orderId: r.rows[0].id,
+            orderNumber: r.rows[0].order_number,
+            tableId: r.rows[0].table_id,
+            tableName,
+            targetUserId,
+            title,
+            body,
+          });
+        } else {
+          await tx.query(
+            `INSERT INTO public.notifications (tenant_id, type, title, body, severity, link_url)
+             VALUES ($1,'order.ready',$2,'Pedido pronto para retirada ou despacho.','success','/app/pedidos')`,
+            [tenantId, `Pedido #${r.rows[0].order_number} pronto`]
+          );
+        }
       } else if (status === 'preparing') {
         await tx.query(
           `UPDATE public.kitchen_tickets SET status = 'preparing', started_at = COALESCE(started_at, now()), updated_at = now()

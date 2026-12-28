@@ -86,10 +86,16 @@ kitchenRouter.patch('/kds/tickets/:id/status', requirePermission('orders.status'
           });
         }
       } else if (status === 'ready') {
-        const upd = await tx.query<{ order_number: number; customer_phone: string | null; fulfillment_type: string }>(
+        const upd = await tx.query<{
+          order_number: number;
+          customer_phone: string | null;
+          fulfillment_type: string;
+          table_id: string | null;
+          table_session_id: string | null;
+        }>(
           `UPDATE public.orders SET status = 'ready', updated_at = now()
             WHERE id = $1 AND status IN ('new','confirmed','preparing')
-            RETURNING order_number, customer_phone, fulfillment_type`,
+            RETURNING order_number, customer_phone, fulfillment_type, table_id, table_session_id`,
           [t.order_id]
         );
         if (upd.rows[0]) {
@@ -101,6 +107,37 @@ kitchenRouter.patch('/kds/tickets/:id/status', requirePermission('orders.status'
             customerPhone: upd.rows[0].customer_phone,
             fulfillmentType: upd.rows[0].fulfillment_type,
           });
+          if (upd.rows[0].table_id || upd.rows[0].table_session_id) {
+            const tblMeta = (
+              await tx.query<{ table_name: string | null; opened_by: string | null }>(
+                `SELECT tbl.name AS table_name, ts.opened_by
+                   FROM public.tables tbl
+                   LEFT JOIN public.table_sessions ts
+                     ON ts.id = COALESCE($2::uuid, (SELECT id FROM public.table_sessions WHERE table_id = tbl.id AND status <> 'closed' ORDER BY opened_at DESC LIMIT 1))
+                  WHERE tbl.id = $1
+                  LIMIT 1`,
+                [upd.rows[0].table_id, upd.rows[0].table_session_id]
+              )
+            ).rows[0];
+            const tableName = tblMeta?.table_name || 'Mesa';
+            const targetUserId = tblMeta?.opened_by ?? null;
+            const title = `Pedido #${upd.rows[0].order_number} pronto — ${tableName}`;
+            const body = `Retire na cozinha e leve para ${tableName}.`;
+            await tx.query(
+              `INSERT INTO public.notifications (tenant_id, type, title, body, severity, link_url, target_user_id)
+               VALUES ($1,'table.order_ready',$2,$3,'success','/app/salao',$4)`,
+              [tenantId, title, body, targetUserId]
+            );
+            eventBus.publish(tenantId, 'table.order_ready', {
+              orderId: t.order_id,
+              orderNumber: upd.rows[0].order_number,
+              tableId: upd.rows[0].table_id,
+              tableName,
+              targetUserId,
+              title,
+              body,
+            });
+          }
         }
       }
       eventBus.publish(tenantId, 'kds.updated', { ticketId: t.id, orderId: t.order_id, status });

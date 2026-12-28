@@ -32,7 +32,7 @@ import { BrandMark } from './PublicSiteLayout';
 import { useAuth } from '../lib/auth-context';
 import { apiFetch, playOrderAlertChime, playWaiterCallBell } from '../lib/api';
 import { canAccessRoute } from '../lib/rbac';
-import { useToast } from '../design-system';
+import { useToast, Modal, Button } from '../design-system';
 
 interface NavItem {
   to: string;
@@ -87,6 +87,11 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const [bellOpen, setBellOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unread, setUnread] = useState(0);
+  const [alertModal, setAlertModal] = useState<{
+    kind: 'waiter_call' | 'order_ready';
+    title: string;
+    body: string;
+  } | null>(null);
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('pedeai_admin_theme');
@@ -144,6 +149,20 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
   const lastSoundAtRef = useRef<number>(0);
 
+  const pushNativeNotification = (title: string, body: string) => {
+    try {
+      const webkitHandler = (window as any).webkit?.messageHandlers?.pedeAiNotify;
+      if (webkitHandler) {
+        webkitHandler.postMessage({ title, body });
+      }
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification(title, { body });
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   const loadNotifications = (allowSound = false) => {
     apiFetch<{ notifications: any[]; unreadCount: number }>('/api/v1/tenant/notifications')
       .then((d) => {
@@ -153,15 +172,32 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         } else {
           const fresh = list.filter((n: any) => !n.is_read && !seenNotifIdsRef.current!.has(String(n.id)));
           list.forEach((n: any) => seenNotifIdsRef.current!.add(String(n.id)));
-          if (allowSound && soundOn && fresh.length > 0 && Date.now() - lastSoundAtRef.current > 2500) {
-            const hasWaiter = fresh.some((n: any) => /gar[çc]om|mesa/i.test(`${n.type || ''} ${n.title || ''}`));
+          if (allowSound && fresh.length > 0 && Date.now() - lastSoundAtRef.current > 2500) {
+            const waiterNotif = fresh.find((n: any) =>
+              n.type === 'table.call_waiter' || n.type === 'table.bill' || /gar[çc]om|conta solicitada/i.test(`${n.type || ''} ${n.title || ''}`)
+            );
+            const tableReadyNotif = fresh.find((n: any) => n.type === 'table.order_ready');
             lastSoundAtRef.current = Date.now();
-            if (hasWaiter) {
-              playWaiterCallBell();
-              toast(fresh[0].title || 'Chamado de garçom na mesa!', 'info');
+            if (waiterNotif) {
+              if (soundOn) playWaiterCallBell();
+              setAlertModal({
+                kind: 'waiter_call',
+                title: waiterNotif.title || 'Chamado de garçom!',
+                body: waiterNotif.body || 'Uma mesa está chamando você agora.',
+              });
+              pushNativeNotification(waiterNotif.title || 'Chamado de garçom!', waiterNotif.body || '');
+            } else if (tableReadyNotif) {
+              if (soundOn) playWaiterCallBell();
+              setAlertModal({
+                kind: 'order_ready',
+                title: tableReadyNotif.title || 'Pedido pronto para mesa!',
+                body: tableReadyNotif.body || 'Retire na cozinha e entregue na mesa.',
+              });
+              pushNativeNotification(tableReadyNotif.title || 'Pedido pronto!', tableReadyNotif.body || '');
             } else {
-              playOrderAlertChime();
+              if (soundOn) playOrderAlertChime();
               toast(fresh[0].title || 'Novo pedido recebido!', 'info');
+              pushNativeNotification(fresh[0].title || 'Novo pedido!', fresh[0].body || '');
             }
           }
         }
@@ -172,16 +208,22 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => undefined);
+    }
     loadNotifications(false);
     const es = new EventSource('/api/v1/tenant/events/stream', { withCredentials: true });
     es.addEventListener('order.confirmed', (e: MessageEvent) => {
       try {
         const parsed = JSON.parse(e.data);
-        toast(`Novo pedido #${parsed.payload?.orderNumber || ''}`, 'info');
+        if (user?.activeRoleSlug === 'waiter') return;
+        const msg = `Novo pedido #${parsed.payload?.orderNumber || ''}`;
+        toast(msg, 'info');
         if (soundOn) {
           lastSoundAtRef.current = Date.now();
           playOrderAlertChime();
         }
+        pushNativeNotification('PedeAí · Novo Pedido', msg);
         loadNotifications(false);
       } catch {
         // ignore
@@ -190,25 +232,48 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
     es.addEventListener('table.call_waiter', (e: MessageEvent) => {
       try {
         const parsed = JSON.parse(e.data);
-        toast(parsed.payload?.title || 'Chamado de garçom na mesa!', 'info');
+        const targetUserId = parsed.payload?.targetUserId;
+        if (targetUserId && user?.id && targetUserId !== user.id) return;
+        const title = parsed.payload?.title || `Chamado de garçom — ${parsed.payload?.tableName || 'Mesa'}`;
+        const body = parsed.payload?.body || 'O cliente está chamando você na mesa.';
         if (soundOn) {
           lastSoundAtRef.current = Date.now();
           playWaiterCallBell();
         }
+        setAlertModal({ kind: 'waiter_call', title, body });
+        pushNativeNotification(title, body);
         loadNotifications(false);
       } catch {
         // ignore
       }
     });
-    // Poll leve de fallback para ambientes serverless (garante alerta sonoro de garçom/pedidos em tempo real)
+    es.addEventListener('table.order_ready', (e: MessageEvent) => {
+      try {
+        const parsed = JSON.parse(e.data);
+        const targetUserId = parsed.payload?.targetUserId;
+        if (targetUserId && user?.id && targetUserId !== user.id) return;
+        const title = parsed.payload?.title || `Pedido #${parsed.payload?.orderNumber || ''} pronto!`;
+        const body = parsed.payload?.body || `Retire na cozinha e leve para ${parsed.payload?.tableName || 'a mesa'}.`;
+        if (soundOn) {
+          lastSoundAtRef.current = Date.now();
+          playWaiterCallBell();
+        }
+        setAlertModal({ kind: 'order_ready', title, body });
+        pushNativeNotification(title, body);
+        loadNotifications(false);
+      } catch {
+        // ignore
+      }
+    });
+    // Poll leve de fallback para ambientes serverless (garante alerta sonoro e modal em tempo real)
     const poll = setInterval(() => {
       loadNotifications(true);
-    }, 10000);
+    }, 6000);
     return () => {
       clearInterval(poll);
       es.close();
     };
-  }, [soundOn]);
+  }, [soundOn, user?.id, user?.activeRoleSlug]);
 
   async function markAllRead() {
     await apiFetch('/api/v1/tenant/notifications/read-all', { method: 'POST' });
@@ -311,10 +376,64 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
     >
       <aside className="hidden lg:block w-56 shrink-0 sticky top-0 h-screen">{sidebarContent}</aside>
 
+      {/* Folha inferior de "Mais opções" no mobile quando o cargo possui mais de 4 abas */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-60 h-full">{sidebarContent}</div>
-          <div className="flex-1 bg-black/45" onClick={() => setMobileOpen(false)} />
+        <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end">
+          <div className="flex-1 bg-black/55" onClick={() => setMobileOpen(false)} />
+          <div className="bg-[#3D0D1B] text-white rounded-t-3xl border-t border-white/15 max-h-[78vh] overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+              <div>
+                <p className="text-sm font-bold text-white">{user?.fullName}</p>
+                <p className="text-[11px] text-white/65">
+                  Cargo: {user?.activeRoleName || user?.activeRoleSlug || 'Equipe'}
+                </p>
+              </div>
+              <button
+                onClick={() => setMobileOpen(false)}
+                className="p-1.5 rounded-lg text-white/75 hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="p-4 space-y-4">
+              {visibleNavGroups.map((group) => (
+                <div key={group.label}>
+                  <p className="px-2 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-white/45">
+                    {group.label}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {group.items.map((item) => {
+                      const isActive = item.exact
+                        ? loc.pathname === item.to
+                        : loc.pathname.startsWith(item.to);
+                      const Icon = item.icon;
+                      return (
+                        <Link
+                          key={item.to}
+                          to={item.to}
+                          onClick={() => setMobileOpen(false)}
+                          className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold ${
+                            isActive
+                              ? 'bg-white text-[#3D0D1B]'
+                              : 'bg-white/10 text-white/90 hover:bg-white/15'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4 shrink-0" />
+                          <span className="truncate">{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+              <button
+                onClick={handleLogout}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-white/10 hover:bg-white/20 rounded-xl cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" /> Sair da conta
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -326,19 +445,15 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
               : 'glass-overlay border-x-0 border-t-0 border-b border-[#E5E3DF] text-[#252525]'
           }`}
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              onClick={() => setMobileOpen(true)}
-              className={`lg:hidden p-1.5 rounded-lg cursor-pointer ${
-                isOrdersImmersive ? 'text-white' : 'text-[#252525]'
-              }`}
-              aria-label="Abrir menu"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
+          <div className="flex items-center gap-2.5 min-w-0">
             <p className={`text-sm font-bold truncate ${isOrdersImmersive ? 'text-white' : 'text-[#252525]'}`}>
               {activeTenant?.name || 'Meu Restaurante'}
             </p>
+            {user?.activeRoleName && (
+              <span className="lg:hidden rounded-full bg-[#5B1728] text-white px-2 py-0.5 text-[10px] font-bold shrink-0">
+                {user.activeRoleName}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 relative">
@@ -425,13 +540,118 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         <main
           className={
             isOrdersImmersive
-              ? 'flex-1 w-full'
-              : 'flex-1 p-5 sm:p-7 max-w-6xl w-full mx-auto'
+              ? 'flex-1 w-full pb-20 lg:pb-0'
+              : 'flex-1 p-4 sm:p-7 pb-24 lg:pb-7 max-w-6xl w-full mx-auto'
           }
         >
           {children}
         </main>
+
+        {/* Barra de navegação inferior no app / mobile (substitui a sidebar) */}
+        {(() => {
+          const flatItems = visibleNavGroups.flatMap((g) => g.items);
+          const hasMore = flatItems.length > 4;
+          const primaryItems = hasMore ? flatItems.slice(0, 4) : flatItems;
+          return (
+            <nav
+              aria-label="Navegação inferior"
+              className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#3D0D1B] border-t border-white/15 pb-[env(safe-area-inset-bottom)]"
+            >
+              <div className="flex items-center justify-around h-16 px-1">
+                {primaryItems.map((item) => {
+                  const isActive = item.exact
+                    ? loc.pathname === item.to
+                    : loc.pathname.startsWith(item.to);
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      className={`flex flex-col items-center justify-center gap-1 flex-1 py-1.5 rounded-xl transition-colors ${
+                        isActive ? 'text-white font-bold' : 'text-white/60 hover:text-white'
+                      }`}
+                    >
+                      <span
+                        className={`p-1.5 rounded-xl ${
+                          isActive ? 'bg-white text-[#3D0D1B]' : ''
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className="text-[10px] leading-none truncate max-w-[68px]">
+                        {item.label}
+                      </span>
+                    </Link>
+                  );
+                })}
+                {hasMore ? (
+                  <button
+                    type="button"
+                    onClick={() => setMobileOpen(true)}
+                    className="flex flex-col items-center justify-center gap-1 flex-1 py-1.5 text-white/70 hover:text-white cursor-pointer"
+                  >
+                    <span className="p-1.5 rounded-xl">
+                      <Menu className="h-4 w-4" />
+                    </span>
+                    <span className="text-[10px] leading-none">Mais</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="flex flex-col items-center justify-center gap-1 flex-1 py-1.5 text-white/60 hover:text-white cursor-pointer"
+                  >
+                    <span className="p-1.5 rounded-xl">
+                      <LogOut className="h-4 w-4" />
+                    </span>
+                    <span className="text-[10px] leading-none">Sair</span>
+                  </button>
+                )}
+              </div>
+            </nav>
+          );
+        })()}
       </div>
+
+      {/* Modal de alerta imediato (Chamado de Garçom / Pedido pronto para entrega na mesa) */}
+      <Modal
+        open={Boolean(alertModal)}
+        onClose={() => setAlertModal(null)}
+        title={
+          alertModal?.kind === 'order_ready'
+            ? 'Pedido pronto para levar à mesa!'
+            : 'Chamado na Mesa!'
+        }
+      >
+        {alertModal && (
+          <div className="space-y-4 text-center py-2">
+            <div className="mx-auto h-14 w-14 rounded-2xl bg-[#5B1728] text-white flex items-center justify-center">
+              {alertModal.kind === 'order_ready' ? (
+                <ChefHat className="h-7 w-7" />
+              ) : (
+                <Bell className="h-7 w-7" />
+              )}
+            </div>
+            <div className="space-y-1">
+              <p className="text-lg font-extrabold text-[#252525]">{alertModal.title}</p>
+              <p className="text-sm text-[#6B6B6B]">{alertModal.body}</p>
+            </div>
+            <Button
+              type="button"
+              size="lg"
+              className="w-full"
+              onClick={() => {
+                setAlertModal(null);
+                if (loc.pathname !== '/app/salao') {
+                  navigate('/app/salao');
+                }
+              }}
+            >
+              {alertModal.kind === 'order_ready' ? 'Confirmar retirada' : 'Estou indo atender'}
+            </Button>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

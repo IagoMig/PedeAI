@@ -14,7 +14,7 @@ const ROUTE_ACCESS_MAP: Record<string, RouteAccessRule> = {
     roles: ['owner', 'admin', 'manager', 'attendant', 'cashier', 'finance', 'viewer'],
   },
   '/app/pedidos': {
-    permission: 'orders.view',
+    roles: ['owner', 'admin', 'manager', 'attendant', 'cashier', 'kitchen', 'courier', 'dispatch', 'finance', 'viewer'],
   },
   '/app/cardapio': {
     permission: 'products.manage',
