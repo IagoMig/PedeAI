@@ -1,4 +1,4 @@
-import { VALE_PARAIBA_NEIGHBORHOODS } from '../data/vale-paraiba-neighborhoods.js';
+import { VALE_PARAIBA_NEIGHBORHOODS } from './vale-paraiba-neighborhoods.js';
 
 export type AdapterStatus = 'connected_live' | 'sandbox_local' | 'awaiting_credentials' | 'error';
 
