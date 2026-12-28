@@ -227,8 +227,8 @@ describe('PedeAí Atendente Inteligente de WhatsApp — Cenários Obrigatórios 
       })
     );
     expect(res.replies[0]).toMatch(/X-Bacon/i);
-    expect(res.replies[0]).toMatch(/bebida/i);
-    expect(res.replies[0]).toMatch(/Coca-Cola Zero/i);
+    expect(res.replies[0]).toMatch(/adicional/i);
+    expect(res.replies[0]).toMatch(/Cheddar Extra/i);
     expect(res.stateAfter).toBe('BUILDING_CART');
 
     // Cliente salvo automaticamente no CRM

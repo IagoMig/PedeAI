@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Printer, Plus } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { printThermalReceipt } from '../../lib/thermal-print';
 import { formatBRL, formatDateTimeBR } from '../../../shared/utils';
 import { Badge, Button, Field, Input, Modal, PageHeader, Select, useToast } from '../../design-system';
 
@@ -9,15 +10,71 @@ export function PrintingPage() {
   const [data, setData] = useState<any>({ bridges: [], printers: [], jobs: [] });
   const [printerOpen, setPrinterOpen] = useState(false);
   const [previewJob, setPreviewJob] = useState<any>(null);
+  const [autoPrint, setAutoPrint] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('pedeai_auto_print');
+      return saved ? saved === '1' : true;
+    } catch {
+      return true;
+    }
+  });
+  const printedIdsRef = useRef<Set<string>>(new Set());
+  const initialLoadedRef = useRef<boolean>(false);
   const [form, setForm] = useState({ name: '', connectionType: 'usb', address: '', paperWidthMm: 80, isDefault: true });
 
-  const load = () => {
-    apiFetch('/api/v1/tenant/printing').then(setData).catch(() => undefined);
+  const markPrinted = async (jobId: string) => {
+    try {
+      await apiFetch(`/api/v1/tenant/printing/jobs/${jobId}/mark-printed`, { method: 'POST' });
+    } catch {
+      // ignore
+    }
+  };
+
+  const load = (triggerAutoPrint = false) => {
+    apiFetch<any>('/api/v1/tenant/printing')
+      .then((res) => {
+        const jobs = res.jobs || [];
+        if (!initialLoadedRef.current) {
+          initialLoadedRef.current = true;
+          jobs.forEach((j: any) => printedIdsRef.current.add(String(j.id)));
+        } else if (triggerAutoPrint && autoPrint) {
+          const freshPending = jobs.filter(
+            (j: any) => j.status === 'pending' && !printedIdsRef.current.has(String(j.id))
+          );
+          if (freshPending.length > 0) {
+            const jobToPrint = freshPending[0];
+            printedIdsRef.current.add(String(jobToPrint.id));
+            printThermalReceipt(jobToPrint);
+            void markPrinted(jobToPrint.id);
+            toast(
+              `Imprimindo comanda automática (${jobToPrint.paper_width_mm || 80}mm)...`,
+              'info'
+            );
+          }
+        }
+        setData(res);
+      })
+      .catch(() => undefined);
   };
 
   useEffect(() => {
-    load();
-  }, []);
+    try {
+      localStorage.setItem('pedeai_auto_print', autoPrint ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [autoPrint]);
+
+  useEffect(() => {
+    load(false);
+    const es = new EventSource('/api/v1/tenant/events/stream', { withCredentials: true });
+    es.addEventListener('order.confirmed', () => load(true));
+    const poll = setInterval(() => load(true), 4000);
+    return () => {
+      clearInterval(poll);
+      es.close();
+    };
+  }, [autoPrint]);
 
   async function generatePairingCode() {
     const res = await apiFetch('/api/v1/tenant/printing/bridges/pairing-code', {
@@ -37,18 +94,35 @@ export function PrintingPage() {
   }
 
   async function sendTest(paperWidthMm: 58 | 80) {
-    await apiFetch('/api/v1/tenant/printing/test', { method: 'POST', json: { paperWidthMm } });
-    toast(`Comanda de teste ${paperWidthMm}mm gerada.`, 'success');
-    load();
+    const res = await apiFetch<{ job: any }>('/api/v1/tenant/printing/test', {
+      method: 'POST',
+      json: { paperWidthMm },
+    });
+    toast(`Comanda de teste ${paperWidthMm}mm enviada para impressão!`, 'success');
+    if (res?.job) {
+      printedIdsRef.current.add(String(res.job.id));
+      printThermalReceipt(res.job);
+      void markPrinted(res.job.id);
+    }
+    load(false);
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Impressão de Comandas"
-        description="Comandas térmicas 58mm e 80mm apenas com texto limpo (sem fotos de produtos)."
+        description="Comandas térmicas 58mm e 80mm no tamanho exato da bobina (mesmo em PDF) com disparo automático ao chegar pedido."
         actions={
           <>
+            <label className="inline-flex items-center gap-2 rounded-xl border border-[#E5E3DF] bg-white px-3 py-2 text-xs font-semibold text-[#252525] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoPrint}
+                onChange={(e) => setAutoPrint(e.target.checked)}
+                className="accent-[#5B1728]"
+              />
+              Impressão automática ao chegar pedido
+            </label>
             <Button variant="secondary" onClick={generatePairingCode}>
               Gerar código Windows
             </Button>
@@ -58,6 +132,16 @@ export function PrintingPage() {
           </>
         }
       />
+
+      <div className="surface-elevated p-4 text-xs text-[#6B6B6B] flex flex-wrap items-center justify-between gap-2">
+        <span>
+          <strong>Dica para sair direto sem a janela do Windows:</strong> abra o Chrome/Edge com{' '}
+          <code className="px-1.5 py-0.5 rounded bg-[#FAF9F7] border border-[#E5E3DF] text-[#702C3B] font-mono">
+            --kiosk-printing
+          </code>{' '}
+          no atalho (e deixe sua térmica como impressora padrão do Windows) ou use o Print Bridge.
+        </span>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <section className="surface-elevated p-5 space-y-3">
@@ -202,9 +286,18 @@ export function PrintingPage() {
                 {previewJob.payload?.nonFiscalNotice || 'CONFERÊNCIA DE PEDIDO'}
               </p>
             </div>
-            <div className="flex justify-end">
-              <Button size="sm" onClick={() => window.print()}>
-                <Printer className="h-3.5 w-3.5" /> Imprimir
+            <div className="flex justify-end gap-2">
+              <Button
+                size="sm"
+                onClick={() => {
+                  printThermalReceipt(previewJob);
+                  if (previewJob?.id && previewJob.status === 'pending') {
+                    void markPrinted(previewJob.id);
+                    load(false);
+                  }
+                }}
+              >
+                <Printer className="h-3.5 w-3.5" /> Imprimir ({previewJob.paper_width_mm || 80}mm)
               </Button>
             </div>
           </div>

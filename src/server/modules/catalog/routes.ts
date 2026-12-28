@@ -336,8 +336,10 @@ catalogRouter.post('/catalog/modifier-groups', requirePermission('products.manag
         name: z.string().min(1).max(80),
         isRequired: z.boolean().default(false),
         minSelect: z.number().int().min(0).default(0),
-        maxSelect: z.number().int().min(1).default(1),
-        allowMultiple: z.boolean().default(false),
+        maxSelect: z.number().int().min(1).default(5),
+        allowMultiple: z.boolean().default(true),
+        productIds: z.array(z.string().uuid()).optional(),
+        categoryIds: z.array(z.string().uuid()).optional(),
         modifiers: z
           .array(
             z.object({
@@ -365,9 +367,44 @@ catalogRouter.post('/catalog/modifier-groups', requirePermission('products.manag
           [tenantId, grp.id, body.modifiers[i].name.trim(), body.modifiers[i].priceCents, i]
         );
       }
+
+      const targetProductIds = new Set<string>(body.productIds ?? []);
+      if (body.categoryIds && body.categoryIds.length > 0) {
+        const catProds = await tx.query<{ id: string }>(
+          `SELECT id FROM public.products WHERE tenant_id = $1 AND category_id = ANY($2::uuid[])`,
+          [tenantId, body.categoryIds]
+        );
+        catProds.rows.forEach((p) => targetProductIds.add(p.id));
+      }
+
+      for (const pid of targetProductIds) {
+        await tx.query(
+          `INSERT INTO public.product_modifier_groups (tenant_id, product_id, modifier_group_id)
+           VALUES ($1,$2,$3)
+           ON CONFLICT DO NOTHING`,
+          [tenantId, pid, grp.id]
+        );
+      }
+
       return grp;
     });
     res.status(201).json({ group });
+  } catch (err) {
+    next(err);
+  }
+});
+
+catalogRouter.delete('/catalog/modifier-groups/:id', requirePermission('products.manage'), async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.activeTenantId!;
+    const userId = req.auth!.userId;
+    await db.withTenantTx({ userId, tenantId }, async (tx) => {
+      await tx.query('DELETE FROM public.modifier_groups WHERE id = $1 AND tenant_id = $2', [
+        req.params.id,
+        tenantId,
+      ]);
+    });
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }

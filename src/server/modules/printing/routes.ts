@@ -294,3 +294,21 @@ printingTenantRouter.post('/printing/test', requirePermission('integrations.mana
     next(err);
   }
 });
+
+printingTenantRouter.post('/printing/jobs/:id/mark-printed', requirePermission('orders.view'), async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.activeTenantId!;
+    const userId = req.auth!.userId;
+    await db.withTenantTx({ userId, tenantId }, async (tx) => {
+      await tx.query(
+        `UPDATE public.print_jobs
+            SET status = 'printed', printed_at = now()
+          WHERE id = $1 AND tenant_id = $2`,
+        [req.params.id, tenantId]
+      );
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});

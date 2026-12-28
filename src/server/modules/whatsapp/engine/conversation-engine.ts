@@ -62,6 +62,8 @@ function createEmptyMemory(): ConversationMemory {
     fallbackCount: 0,
     upsellAskedDrink: false,
     upsellAskedSide: false,
+    askedModifiersForProductIds: [],
+    pendingModifierProductId: null,
     menuPdfSentAt: null,
     recentTurns: [],
   };
@@ -78,6 +80,10 @@ function normalizeMemory(raw: Partial<ConversationMemory> | null | undefined): C
     fallbackCount: Number(raw?.fallbackCount) || 0,
     upsellAskedDrink: Boolean(raw?.upsellAskedDrink),
     upsellAskedSide: Boolean(raw?.upsellAskedSide),
+    askedModifiersForProductIds: Array.isArray(raw?.askedModifiersForProductIds)
+      ? raw.askedModifiersForProductIds
+      : [],
+    pendingModifierProductId: raw?.pendingModifierProductId ?? null,
     menuPdfSentAt: raw?.menuPdfSentAt ?? null,
     recentTurns: Array.isArray(raw?.recentTurns) ? raw.recentTurns.slice(-12) : [],
   };
@@ -317,6 +323,8 @@ export async function runConversationEngine(
     memory.fallbackCount = 0;
     memory.upsellAskedDrink = false;
     memory.upsellAskedSide = false;
+    memory.askedModifiersForProductIds = [];
+    memory.pendingModifierProductId = null;
     memory.pendingClarification = null;
     memory.mentionedProductIds = [];
   }
@@ -696,6 +704,57 @@ export async function runConversationEngine(
     }
   }
 
+  // 1.5 Resolver resposta à pergunta de adicionais pendente (ex: "cheddar extra", "sim, bacon", "não")
+  if (memory.pendingModifierProductId && cart.items.length > 0) {
+    const targetIdx = cart.items.findIndex((it) => it.productId === memory.pendingModifierProductId);
+    const targetItem = targetIdx >= 0 ? cart.items[targetIdx] : cart.items[cart.items.length - 1];
+    const targetProd = knowledge.activeProducts.find((p) => p.id === targetItem.productId);
+    if (cls.isNegationWord || /\b(?:sem\s+adicional|nenhum|nao\s+quero\s+adicional)\b/.test(norm)) {
+      memory.pendingModifierProductId = null;
+    } else if (targetProd && targetProd.modifiers.length > 0) {
+      const GENERIC_MOD_WORDS = new Set(['extra', 'adicional', 'mais', 'dobro', 'porcao', 'molho']);
+      const matchedMods = targetProd.modifiers.filter((m) => {
+        const mNorm = normalizeText(m.name);
+        if (norm.includes(mNorm)) return true;
+        const distinctWords = mNorm
+          .split(/\s+/)
+          .filter((w) => w.length >= 4 && !GENERIC_MOD_WORDS.has(w));
+        return distinctWords.length > 0 && distinctWords.every((w) => norm.includes(w));
+      });
+      const removed = extractRemovedIngredients(norm);
+      const updates: string[] = [];
+      if (removed.length > 0 && knowledge.settings.allowFreeNotes) {
+        for (const ing of removed) {
+          if (!targetItem.removedIngredients.includes(ing)) {
+            targetItem.removedIngredients.push(ing);
+          }
+        }
+        targetItem.notes = `Sem ${targetItem.removedIngredients.join(', ')}`;
+        updates.push(`sem ${removed.join(', ')}`);
+      }
+      if (matchedMods.length > 0) {
+        for (const m of matchedMods) {
+          if (!targetItem.modifierIds.includes(m.id)) {
+            targetItem.modifierIds.push(m.id);
+            targetItem.modifierNames.push(m.name);
+            updates.push(`+${m.name}${m.priceCents > 0 ? ` (${formatBRL(m.priceCents)})` : ''}`);
+          }
+        }
+      }
+      memory.pendingModifierProductId = null;
+      if (updates.length > 0) {
+        cart.awaitingConfirmation = false;
+        confirmationToken = null;
+        mutatedAnything = true;
+        addedItemsThisTurn = true;
+        memory.fallbackCount = 0;
+        feedbackNotes.push(`Atualizei *${targetItem.productName}* com: ${updates.join(' e ')}.`);
+      }
+    } else {
+      memory.pendingModifierProductId = null;
+    }
+  }
+
   // 2. Substituir item ("troca o bacon pelo frango")
   if (cls.intents.includes('replace_item') && cart.items.length > 0) {
     const repMatch = norm.match(/\b(?:troca(?:r)?|substituir|substitui|muda(?:r)?)\s+(?:[oa]\s+)?(.+?)\s+(?:por|pelo|pela|para|pra)\s+(?:[oa]\s+)?(.+)$/i);
@@ -1072,6 +1131,32 @@ export async function runConversationEngine(
       'Você lembra o nome do prato ou algum ingrediente dele? Posso te ajudar a encontrar ou te enviar o cardápio completo!';
     replies.push(fallback);
     return finishTurn();
+  }
+
+  // Tem itens no carrinho -> se acabou de adicionar item que possui adicionais cadastrados
+  // e o cliente ainda não escolheu adicionais para ele, perguntar se deseja algum adicional!
+  if (addedItemsThisTurn && !cls.fulfillmentType && !cls.paymentMethod && !cls.address && !cart.fulfillmentType) {
+    const askedIds = memory.askedModifiersForProductIds ?? [];
+    const itemNeedingModAsk = cart.items.find((it) => {
+      if (it.modifierIds.length > 0 || askedIds.includes(it.productId)) return false;
+      const prod = knowledge.activeProducts.find((p) => p.id === it.productId);
+      return Boolean(prod && prod.modifiers.length > 0);
+    });
+    if (itemNeedingModAsk) {
+      const prod = knowledge.activeProducts.find((p) => p.id === itemNeedingModAsk.productId)!;
+      memory.askedModifiersForProductIds = [...askedIds, prod.id];
+      memory.pendingModifierProductId = prod.id;
+      state = 'BUILDING_CART';
+      const lead = feedbackNotes.join(' ') || buildItemAddedLead(knowledge, memory);
+      const modList = prod.modifiers
+        .slice(0, 10)
+        .map((m) => `• *${m.name}*${m.priceCents > 0 ? ` (+${formatBRL(m.priceCents)})` : ' (grátis)'}`)
+        .join('\n');
+      replies.push(
+        `${lead}\n\nDeseja algum *adicional* para *${prod.name}*?\n${modList}\n\n(Se não quiser adicional, responda *não* ou *sem adicional*.)`
+      );
+      return finishTurn();
+    }
   }
 
   // Tem itens no carrinho -> se acabou de adicionar item (sem informar entrega/pagamento na mesma mensagem),

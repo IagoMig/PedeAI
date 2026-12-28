@@ -115,6 +115,8 @@ export interface ConversationMemory {
   fallbackCount: number;
   upsellAskedDrink: boolean;
   upsellAskedSide: boolean;
+  askedModifiersForProductIds?: string[];
+  pendingModifierProductId?: string | null;
   menuPdfSentAt: string | null;
   recentTurns: Array<{ role: 'customer' | 'bot'; text: string; at: string }>;
 }

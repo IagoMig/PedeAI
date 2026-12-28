@@ -11,6 +11,14 @@ export function CatalogPage() {
 
   const [catOpen, setCatOpen] = useState(false);
   const [catName, setCatName] = useState('');
+  const [modOpen, setModOpen] = useState(false);
+  const [modGroupName, setModGroupName] = useState('');
+  const [modMaxSelect, setModMaxSelect] = useState(5);
+  const [modRequired, setModRequired] = useState(false);
+  const [modCategoryIds, setModCategoryIds] = useState<string[]>([]);
+  const [modOptions, setModOptions] = useState<Array<{ name: string; price: string }>>([
+    { name: '', price: '0,00' },
+  ]);
   const [prodOpen, setProdOpen] = useState(false);
   const [editingProdId, setEditingProdId] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -38,6 +46,48 @@ export function CatalogPage() {
     setCatName('');
     setCatOpen(false);
     toast('Categoria criada.', 'success');
+    load();
+  }
+
+  async function saveModifierGroup(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = modOptions
+      .map((m) => ({ name: m.name.trim(), priceCents: parseBRLToCents(m.price) }))
+      .filter((m) => m.name.length > 0);
+    if (!modGroupName.trim() || cleaned.length === 0) {
+      toast('Informe o nome do grupo e pelo menos 1 adicional.', 'error');
+      return;
+    }
+    try {
+      await apiFetch('/api/v1/tenant/catalog/modifier-groups', {
+        method: 'POST',
+        json: {
+          name: modGroupName.trim(),
+          isRequired: modRequired,
+          minSelect: modRequired ? 1 : 0,
+          maxSelect: Math.max(1, modMaxSelect),
+          allowMultiple: modMaxSelect > 1,
+          categoryIds: modCategoryIds,
+          modifiers: cleaned,
+        },
+      });
+      setModOpen(false);
+      setModGroupName('');
+      setModMaxSelect(5);
+      setModRequired(false);
+      setModCategoryIds([]);
+      setModOptions([{ name: '', price: '0,00' }]);
+      toast('Grupo de adicionais salvo e vinculado!', 'success');
+      load();
+    } catch (err: any) {
+      toast(err.message, 'error');
+    }
+  }
+
+  async function deleteModifierGroup(group: any) {
+    if (!window.confirm(`Remover o grupo de adicionais "${group.name}"?`)) return;
+    await apiFetch(`/api/v1/tenant/catalog/modifier-groups/${group.id}`, { method: 'DELETE' });
+    toast('Grupo de adicionais removido.', 'info');
     load();
   }
 
@@ -206,6 +256,7 @@ export function CatalogPage() {
         description="Gerencie categorias, produtos, adicionais e importação assistida por PDF."
         actions={
           <>
+            <Button variant="secondary" onClick={() => setModOpen(true)}>Novo adicional</Button>
             <Button variant="secondary" onClick={() => setCatOpen(true)}>Nova categoria</Button>
             <Button onClick={openNewProductModal}><Plus className="h-4 w-4" /> Novo produto</Button>
           </>
@@ -215,12 +266,59 @@ export function CatalogPage() {
       <Tabs
         tabs={[
           { id: 'products', label: 'Produtos', count: data.products.length },
+          { id: 'modifiers', label: 'Adicionais', count: (data.modifierGroups || []).length },
           { id: 'categories', label: 'Categorias', count: data.categories.length },
           { id: 'importar', label: 'Importar PDF' },
         ]}
         active={tab}
         onChange={setTab}
       />
+
+      {tab === 'modifiers' && (
+        <div className="space-y-4">
+          <div className="bg-white border border-[#E5E3DF] rounded-xl divide-y divide-[#E5E3DF]">
+            {(data.modifierGroups || []).length === 0 ? (
+              <div className="p-8 text-center space-y-3">
+                <p className="text-sm text-[#6B6B6B]">
+                  Nenhum grupo de adicionais cadastrado ainda. Quando você cadastrar adicionais e vincular às categorias, o cardápio e o bot do WhatsApp passam a perguntar automaticamente!
+                </p>
+                <Button size="sm" onClick={() => setModOpen(true)}>
+                  <Plus className="h-4 w-4" /> Criar primeiro grupo de adicionais
+                </Button>
+              </div>
+            ) : (
+              (data.modifierGroups || []).map((g: any) => (
+                <div key={g.id} className="p-5 flex flex-wrap items-start justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-bold text-[#252525]">{g.name}</h3>
+                      <Badge tone={g.is_required ? 'bordo' : 'neutral'}>
+                        {g.is_required ? 'Obrigatório' : 'Opcional'} · até {g.max_select}
+                      </Badge>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(g.modifiers || []).map((m: any) => (
+                        <span
+                          key={m.id}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E5E3DF] bg-[#FAF9F7] px-2.5 py-1 text-xs text-[#252525]"
+                        >
+                          <span className="font-medium">{m.name}</span>
+                          <span className="text-[#702C3B] font-semibold tabular-nums">
+                            {m.price_cents > 0 ? `+${formatBRL(m.price_cents)}` : 'Grátis'}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => deleteModifierGroup(g)}>
+                    <Trash2 className="h-3.5 w-3.5 text-[#9B1C1C]" />
+                  </Button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
 
       {tab === 'products' && (
         <div className="bg-white border border-[#E5E3DF] rounded-xl overflow-x-auto">
@@ -500,6 +598,126 @@ export function CatalogPage() {
           </label>
           <Button type="submit" className="w-full" disabled={uploadingImage}>
             {editingProdId ? 'Salvar alterações' : 'Salvar produto'}
+          </Button>
+        </form>
+      </Modal>
+
+      <Modal open={modOpen} onClose={() => setModOpen(false)} title="Novo grupo de adicionais">
+        <form onSubmit={saveModifierGroup} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <Field label="Nome do grupo">
+                <Input
+                  required
+                  value={modGroupName}
+                  onChange={(e) => setModGroupName(e.target.value)}
+                  placeholder="Ex: Adicionais da Batata, Molhos..."
+                />
+              </Field>
+            </div>
+            <Field label="Máx. escolhas">
+              <Input
+                type="number"
+                min={1}
+                max={20}
+                value={modMaxSelect}
+                onChange={(e) => setModMaxSelect(Number(e.target.value) || 1)}
+              />
+            </Field>
+          </div>
+
+          <label className="flex items-center gap-2 text-xs text-[#252525] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={modRequired}
+              onChange={(e) => setModRequired(e.target.checked)}
+              className="accent-[#5B1728]"
+            />
+            Seleção obrigatória no pedido
+          </label>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#252525]">Opções de adicionais</span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setModOptions((prev) => [...prev, { name: '', price: '0,00' }])}
+              >
+                <Plus className="h-3.5 w-3.5" /> Opção
+              </Button>
+            </div>
+            <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+              {modOptions.map((opt, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <Input
+                    required
+                    placeholder="Ex: Bacon extra, Cheddar, Catupiry..."
+                    value={opt.name}
+                    onChange={(e) =>
+                      setModOptions((prev) =>
+                        prev.map((o, i) => (i === idx ? { ...o, name: e.target.value } : o))
+                      )
+                    }
+                  />
+                  <Input
+                    className="w-28"
+                    placeholder="0,00"
+                    value={opt.price}
+                    onChange={(e) =>
+                      setModOptions((prev) =>
+                        prev.map((o, i) => (i === idx ? { ...o, price: e.target.value } : o))
+                      )
+                    }
+                  />
+                  {modOptions.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setModOptions((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-[#6B6B6B] hover:text-[#9B1C1C] cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {data.categories.length > 0 && (
+            <div className="space-y-1.5">
+              <span className="block text-xs font-semibold text-[#252525]">
+                Aplicar nos produtos das categorias:
+              </span>
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                {data.categories.map((c: any) => {
+                  const selected = modCategoryIds.includes(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() =>
+                        setModCategoryIds((prev) =>
+                          selected ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                        )
+                      }
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer ${
+                        selected
+                          ? 'bg-[#5B1728] text-white border-[#5B1728]'
+                          : 'bg-white text-[#252525] border-[#E5E3DF]'
+                      }`}
+                    >
+                      {c.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <Button type="submit" className="w-full">
+            Salvar grupo de adicionais
           </Button>
         </form>
       </Modal>
