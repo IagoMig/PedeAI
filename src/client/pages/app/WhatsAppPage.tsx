@@ -111,6 +111,10 @@ export function WhatsAppPage() {
   const [simCart, setSimCart] = useState<any>(null);
   const [simSending, setSimSending] = useState(false);
 
+  // Pareamento por código de 8 dígitos (sem câmera / QR Code)
+  const [pairingPhone, setPairingPhone] = useState('');
+  const [requestingPairing, setRequestingPairing] = useState(false);
+
   // Configurações do chatbot
   const [settingsForm, setSettingsForm] = useState<ChatbotSettings | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -182,11 +186,33 @@ export function WhatsAppPage() {
 
   async function requestConnect() {
     try {
-      await apiFetch('/api/v1/tenant/whatsapp/connection/connect', { method: 'POST' });
+      await apiFetch('/api/v1/tenant/whatsapp/connection/connect', { method: 'POST', json: {} });
       toast('Conexão solicitada ao worker persistente. Aguarde o QR Code.', 'info');
       await loadStatus();
     } catch (err: any) {
       toast(err.message, 'error');
+    }
+  }
+
+  async function requestPairingCode(e: React.FormEvent) {
+    e.preventDefault();
+    const digits = pairingPhone.replace(/\D/g, '');
+    if (digits.length < 10) {
+      toast('Digite o número do WhatsApp com DDD (ex: 12 99999-8888).', 'error');
+      return;
+    }
+    setRequestingPairing(true);
+    try {
+      await apiFetch('/api/v1/tenant/whatsapp/connection/connect', {
+        method: 'POST',
+        json: { pairingPhone: digits },
+      });
+      toast('Gerando código de 8 dígitos... Aguarde alguns segundos.', 'info');
+      await loadStatus();
+    } catch (err: any) {
+      toast(err.message, 'error');
+    } finally {
+      setRequestingPairing(false);
     }
   }
 
@@ -514,7 +540,72 @@ export function WhatsAppPage() {
             </div>
           </div>
 
-          {status?.channel?.qr_code_data_url && connState === 'qr_ready' && (
+          {/* Opção alternativa: conectar por código de 8 dígitos (sem QR Code / câmera) */}
+          {connState !== 'connected' && (
+            <form
+              onSubmit={requestPairingCode}
+              className="p-6 flex flex-col md:flex-row md:items-end justify-between gap-4 bg-[#FAF9F7]"
+            >
+              <div className="space-y-1 max-w-xl">
+                <p className="text-sm font-bold text-[#252525]">
+                  Conectar sem QR Code (Código de 8 dígitos)
+                </p>
+                <p className="text-xs text-[#6B6B6B]">
+                  Informe o número do WhatsApp do restaurante (com DDD). O sistema gera um código de 8 dígitos para você digitar direto em{' '}
+                  <strong>Aparelhos conectados → Conectar com número de telefone</strong>.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Input
+                  value={pairingPhone}
+                  onChange={(e) => setPairingPhone(e.target.value)}
+                  placeholder="Ex: 12 99999-8888"
+                  className="w-48"
+                />
+                <Button type="submit" variant="secondary" size="sm" disabled={requestingPairing}>
+                  {requestingPairing ? 'Gerando...' : 'Gerar código'}
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {status?.channel?.pairing_code && connState === 'qr_ready' && (
+            <div className="p-6 flex flex-col sm:flex-row items-center gap-6 bg-[#FAF9F7]">
+              <div className="rounded-2xl border border-[#E5E3DF] bg-white px-6 py-5 text-center space-y-2 shrink-0">
+                <p className="text-[11px] uppercase tracking-wider text-[#6B6B6B] font-semibold">
+                  Código de pareamento
+                </p>
+                <p className="text-3xl font-extrabold tracking-[0.22em] text-[#702C3B] font-mono select-all">
+                  {status.channel.pairing_code}
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(status.channel.pairing_code.replace('-', ''));
+                    toast('Código copiado!', 'success');
+                  }}
+                >
+                  Copiar código
+                </Button>
+              </div>
+              <div className="space-y-2 text-sm text-[#252525]">
+                <p className="font-bold">Digite este código no seu WhatsApp</p>
+                <ol className="list-decimal list-inside space-y-1 text-xs text-[#6B6B6B]">
+                  <li>Abra o WhatsApp no celular do número informado.</li>
+                  <li>Toque em <strong>Aparelhos conectados → Conectar aparelho</strong>.</li>
+                  <li>Toque em <strong>Conectar com número de telefone</strong> na parte inferior.</li>
+                  <li>Digite o código <strong>{status.channel.pairing_code}</strong>.</li>
+                </ol>
+                <Button variant="secondary" size="sm" onClick={loadStatus}>
+                  <RefreshCw className="h-3.5 w-3.5" /> Atualizar status
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {status?.channel?.qr_code_data_url && connState === 'qr_ready' && !status?.channel?.pairing_code && (
             <div className="p-6 flex flex-col sm:flex-row items-center gap-6 bg-[#FAF9F7]">
               <img
                 src={status.channel.qr_code_data_url}

@@ -36,6 +36,8 @@ interface TenantSocketEntry {
   reconnectAttempts: number;
   reconnectTimer: NodeJS.Timeout | null;
   connected: boolean;
+  pairingPhone: string | null;
+  pairingCodeRequested: boolean;
 }
 
 const activeSockets = new Map<string, TenantSocketEntry>();
@@ -63,6 +65,8 @@ async function updateChannelState(
     qr_code_raw?: string | null;
     qr_code_data_url?: string | null;
     qr_expires_at?: Date | null;
+    pairing_code?: string | null;
+    pairing_phone?: string | null;
     connected_jid?: string | null;
     display_phone?: string | null;
     last_error?: string | null;
@@ -79,6 +83,8 @@ async function updateChannelState(
               connected_jid = COALESCE($8, connected_jid),
               display_phone = COALESCE($9, display_phone),
               last_error = $10,
+              pairing_code = CASE WHEN $11::boolean THEN $12 ELSE pairing_code END,
+              pairing_phone = CASE WHEN $13::boolean THEN $14 ELSE pairing_phone END,
               worker_heartbeat_at = now(),
               updated_at = now()
         WHERE tenant_id = $1`,
@@ -93,12 +99,16 @@ async function updateChannelState(
         fields.connected_jid ?? null,
         fields.display_phone ?? null,
         fields.last_error ?? null,
+        fields.pairing_code !== undefined,
+        fields.pairing_code ?? null,
+        fields.pairing_phone !== undefined,
+        fields.pairing_phone ?? null,
       ]
     );
   });
 }
 
-async function startTenantSocket(tenantId: string): Promise<void> {
+async function startTenantSocket(tenantId: string, pairingPhone: string | null = null): Promise<void> {
   const existing = activeSockets.get(tenantId);
   if (existing?.socket) return;
 
@@ -108,7 +118,11 @@ async function startTenantSocket(tenantId: string): Promise<void> {
     reconnectAttempts: 0,
     reconnectTimer: null,
     connected: false,
+    pairingPhone,
+    pairingCodeRequested: false,
   };
+  entry.pairingPhone = pairingPhone;
+  entry.pairingCodeRequested = false;
   activeSockets.set(tenantId, entry);
 
   try {
@@ -127,6 +141,7 @@ async function startTenantSocket(tenantId: string): Promise<void> {
       printQRInTerminal: false,
       markOnlineOnConnect: false,
       syncFullHistory: false,
+      browser: ['Ubuntu', 'Chrome', '20.0.04'],
     });
 
     entry.socket = sock;
@@ -139,21 +154,61 @@ async function startTenantSocket(tenantId: string): Promise<void> {
       const { connection, lastDisconnect, qr } = update;
 
       if (qr) {
-        const dataUrl = await QRCode.toDataURL(qr, { width: 280, margin: 1 });
-        await updateChannelState(tenantId, {
-          connection_state: 'qr_ready',
-          status: 'awaiting_credentials',
-          qr_code_raw: qr,
-          qr_code_data_url: dataUrl,
-          qr_expires_at: new Date(Date.now() + 55_000),
-          last_error: null,
-        });
-        logger.info('WhatsApp QR Code ready for tenant', { tenantId });
+        if (entry.pairingPhone && !state.creds.registered) {
+          if (!entry.pairingCodeRequested) {
+            entry.pairingCodeRequested = true;
+            try {
+              const rawCode = await sock.requestPairingCode(entry.pairingPhone);
+              const formatted =
+                rawCode.length === 8
+                  ? `${rawCode.slice(0, 4)}-${rawCode.slice(4)}`
+                  : rawCode;
+              await updateChannelState(tenantId, {
+                connection_state: 'qr_ready',
+                status: 'awaiting_credentials',
+                qr_code_raw: null,
+                qr_code_data_url: null,
+                qr_expires_at: new Date(Date.now() + 180_000),
+                pairing_code: formatted,
+                last_error: null,
+              });
+              logger.info('WhatsApp Pairing Code ready for tenant', {
+                tenantId,
+                pairingPhone: entry.pairingPhone,
+              });
+            } catch (err) {
+              entry.pairingCodeRequested = false;
+              logger.error('Failed requesting WhatsApp pairing code', {
+                tenantId,
+                err: String(err),
+              });
+              await updateChannelState(tenantId, {
+                connection_state: 'error',
+                last_error:
+                  'Não foi possível gerar o código de 8 dígitos para este número. Confira o DDI+DDD ou conecte via QR Code.',
+              });
+            }
+          }
+        } else {
+          const dataUrl = await QRCode.toDataURL(qr, { width: 280, margin: 1 });
+          await updateChannelState(tenantId, {
+            connection_state: 'qr_ready',
+            status: 'awaiting_credentials',
+            qr_code_raw: qr,
+            qr_code_data_url: dataUrl,
+            qr_expires_at: new Date(Date.now() + 55_000),
+            pairing_code: null,
+            last_error: null,
+          });
+          logger.info('WhatsApp QR Code ready for tenant', { tenantId });
+        }
       }
 
       if (connection === 'open') {
         entry.connected = true;
         entry.reconnectAttempts = 0;
+        entry.pairingPhone = null;
+        entry.pairingCodeRequested = false;
         const jid = sock.user?.id || '';
         const phone = jidToPhone(jid);
         await updateChannelState(tenantId, {
@@ -162,6 +217,8 @@ async function startTenantSocket(tenantId: string): Promise<void> {
           qr_code_raw: null,
           qr_code_data_url: null,
           qr_expires_at: null,
+          pairing_code: null,
+          pairing_phone: null,
           connected_jid: jid,
           display_phone: phone,
           last_error: null,
@@ -204,7 +261,7 @@ async function startTenantSocket(tenantId: string): Promise<void> {
         });
         entry.reconnectTimer = setTimeout(() => {
           entry.reconnectTimer = null;
-          void startTenantSocket(tenantId);
+          void startTenantSocket(tenantId, entry.pairingPhone);
         }, delayMs);
       }
     });
@@ -399,8 +456,13 @@ async function syncDesiredTenantSessions(): Promise<void> {
   try {
     const rows = await db.withSystemTx(async (tx) => {
       return (
-        await tx.query<{ tenant_id: string; desired_state: string; provider: string }>(
-          `SELECT tenant_id, desired_state, provider
+        await tx.query<{
+          tenant_id: string;
+          desired_state: string;
+          provider: string;
+          pairing_phone: string | null;
+        }>(
+          `SELECT tenant_id, desired_state, provider, pairing_phone
              FROM public.whatsapp_channels
             WHERE provider = 'baileys'`
         )
@@ -411,8 +473,13 @@ async function syncDesiredTenantSessions(): Promise<void> {
     for (const r of rows) {
       if (r.desired_state === 'connected') {
         desiredConnected.add(r.tenant_id);
-        if (!activeSockets.has(r.tenant_id)) {
-          void startTenantSocket(r.tenant_id);
+        const cur = activeSockets.get(r.tenant_id);
+        if (!cur) {
+          void startTenantSocket(r.tenant_id, r.pairing_phone ?? null);
+        } else if (!cur.connected && (cur.pairingPhone ?? null) !== (r.pairing_phone ?? null)) {
+          // Usuário trocou o método de pareamento (QR <-> Código 8 dígitos) antes de conectar
+          await stopTenantSocket(r.tenant_id);
+          void startTenantSocket(r.tenant_id, r.pairing_phone ?? null);
         }
       } else if (activeSockets.has(r.tenant_id)) {
         await stopTenantSocket(r.tenant_id);

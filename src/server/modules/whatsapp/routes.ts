@@ -198,15 +198,34 @@ whatsappTenantRouter.get('/whatsapp/status', requirePermission('orders.view'), a
   }
 });
 
-// Solicitar conexão do WhatsApp via Worker Persistente Baileys (gera QR Code)
+// Solicitar conexão do WhatsApp via Worker Persistente Baileys (QR Code ou Código de 8 dígitos por telefone)
 whatsappTenantRouter.post('/whatsapp/connection/connect', requirePermission('orders.view'), async (req, res, next) => {
   try {
+    const parsed = z
+      .object({
+        pairingPhone: z.string().max(30).optional().nullable(),
+      })
+      .parse(req.body ?? {});
     const tenantId = req.auth!.activeTenantId!;
     const userId = req.auth!.userId;
+
+    let normalizedPairingPhone: string | null = null;
+    if (parsed.pairingPhone && parsed.pairingPhone.trim()) {
+      const digits = parsed.pairingPhone.replace(/\D/g, '');
+      if (digits.length < 10 || digits.length > 15) {
+        res.status(400).json({
+          error: 'Informe um número de WhatsApp válido com DDD (ex: 12999998888 ou 5512999998888).',
+        });
+        return;
+      }
+      normalizedPairingPhone =
+        digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+    }
+
     await db.withTenantTx({ userId, tenantId }, async (tx) => {
       await tx.query(
-        `INSERT INTO public.whatsapp_channels (tenant_id, provider, status, connection_state, desired_state, last_error)
-         VALUES ($1, 'baileys', 'awaiting_credentials', 'connecting', 'connected', NULL)
+        `INSERT INTO public.whatsapp_channels (tenant_id, provider, status, connection_state, desired_state, pairing_phone, pairing_code, qr_code_raw, qr_code_data_url, last_error)
+         VALUES ($1, 'baileys', 'awaiting_credentials', 'connecting', 'connected', $2, NULL, NULL, NULL, NULL)
          ON CONFLICT (tenant_id) DO UPDATE
            SET provider = 'baileys',
                desired_state = 'connected',
@@ -214,14 +233,21 @@ whatsappTenantRouter.post('/whatsapp/connection/connect', requirePermission('ord
                  WHEN public.whatsapp_channels.connection_state = 'connected' THEN 'connected'
                  ELSE 'connecting'
                END,
+               pairing_phone = $2,
+               pairing_code = NULL,
+               qr_code_raw = NULL,
+               qr_code_data_url = NULL,
                last_error = NULL,
                updated_at = now()`,
-        [tenantId]
+        [tenantId, normalizedPairingPhone]
       );
     });
     res.json({
       ok: true,
-      message: 'Conexão solicitada ao worker persistente. Aguarde o QR Code aparecer em instantes.',
+      mode: normalizedPairingPhone ? 'pairing_code' : 'qr_code',
+      message: normalizedPairingPhone
+        ? 'Solicitação enviada. O código de 8 dígitos aparecerá em poucos segundos.'
+        : 'Conexão solicitada ao worker persistente. Aguarde o QR Code aparecer em instantes.',
     });
   } catch (err) {
     next(err);
@@ -241,6 +267,8 @@ whatsappTenantRouter.post('/whatsapp/connection/disconnect', requirePermission('
                 status = 'awaiting_credentials',
                 qr_code_raw = NULL,
                 qr_code_data_url = NULL,
+                pairing_phone = NULL,
+                pairing_code = NULL,
                 updated_at = now()
           WHERE tenant_id = $1`,
         [tenantId]
