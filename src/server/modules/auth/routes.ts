@@ -526,7 +526,7 @@ authRouter.post('/change-password', requireAuth, async (req, res, next) => {
       await tx.query(
         `INSERT INTO public.audit_logs (
            tenant_id, actor_user_id, actor_role, action, entity_type, entity_id, justification
-         ) VALUES (NULL, $1, $2, 'auth.password_changed', 'user', $1, 'Troca de senha autenticada pelo usuário.')`,
+         ) VALUES (NULL, $1::uuid, $2, 'auth.password_changed', 'user', $1::text, 'Troca de senha autenticada pelo usuário.')`,
         [userId, req.auth!.isPlatformAdmin ? 'super_admin' : req.auth!.activeRoleSlug ?? 'user']
       );
 
