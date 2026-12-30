@@ -219,16 +219,16 @@ export function OrdersPage() {
   const restInitial = restName.slice(0, 1).toUpperCase();
 
   return (
-    <div className="min-h-[calc(100vh-3.5rem)] bg-[#5B1728] text-white">
-      {/* Topo simples com Logo e Nome do Restaurante */}
-      <div className="bg-[#3D0D1B] border-b border-white/12">
+    <div className="min-h-[calc(100vh-4rem)] text-[#F6F1EC] animate-fade-up">
+      {/* Topo em Vidro Bordô Translúcido */}
+      <div className="bg-[#2B0A15]/68 backdrop-blur-2xl border-b border-[#F7EDDB]/10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <RestaurantLogo logoUrl={restaurant?.logo_url} name={restName} size="md" />
               <div>
-                <h1 className="text-2xl font-extrabold tracking-tight text-white">{restName}</h1>
-                <p className="text-xs text-white/70">Pedidos do restaurante</p>
+                <h1 className="text-2xl font-extrabold tracking-tight text-[#F7EDDB]">{restName}</h1>
+                <p className="text-xs text-[#F7EDDB]/65">Pedidos do restaurante em tempo real</p>
               </div>
             </div>
 
@@ -237,7 +237,7 @@ export function OrdersPage() {
             </Button>
           </div>
 
-          <div className="mt-5 pt-4 border-t border-white/12 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="mt-5 pt-4 border-t border-[#F7EDDB]/10 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <Tabs
               tone="wine"
               tabs={[
@@ -254,9 +254,9 @@ export function OrdersPage() {
 
             <div className="flex flex-col sm:flex-row gap-2 lg:w-96">
               <div className="relative flex-1">
-                <Search className="h-4 w-4 text-white/60 absolute left-3 top-2.5" />
+                <Search className="h-4 w-4 text-[#F7EDDB]/55 absolute left-3 top-2.5" />
                 <input
-                  className="w-full rounded-xl bg-white/10 border border-white/18 pl-9 pr-3 py-2 text-sm text-white placeholder:text-white/55 focus:bg-white/15 focus:outline-none"
+                  className="w-full rounded-xl bg-black/25 border border-[#F7EDDB]/15 pl-9 pr-3 py-2 text-sm text-[#F7EDDB] placeholder:text-[#F7EDDB]/45 focus:bg-black/35 focus:border-[#F7EDDB]/30 focus:outline-none transition-colors"
                   placeholder="Buscar pedido ou cliente..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -267,11 +267,11 @@ export function OrdersPage() {
                 value={channel}
                 onChange={(e) => setChannel(e.target.value)}
                 aria-label="Canal"
-                className="rounded-xl bg-white/10 border border-white/18 px-3 py-2 text-sm text-white focus:outline-none cursor-pointer"
+                className="rounded-xl bg-black/25 border border-[#F7EDDB]/15 px-3 py-2 text-sm text-[#F7EDDB] focus:border-[#F7EDDB]/30 focus:outline-none cursor-pointer transition-colors"
               >
-                <option value="all" className="text-[#252525]">Todos os canais</option>
+                <option value="all" className="bg-[#1A1014] text-[#F6F1EC]">Todos os canais</option>
                 {Object.entries(ORDER_CHANNEL_LABELS).map(([k, v]) => (
-                  <option key={k} value={k} className="text-[#252525]">
+                  <option key={k} value={k} className="bg-[#1A1014] text-[#F6F1EC]">
                     {v}
                   </option>
                 ))}
@@ -281,12 +281,12 @@ export function OrdersPage() {
         </div>
       </div>
 
-      {/* Grade de Cards dos Pedidos */}
+      {/* Grade de Cards Translúcidos dos Pedidos */}
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-7">
         {orders.length === 0 ? (
-          <div className="rounded-3xl bg-white text-[#252525] p-12 text-center max-w-md mx-auto">
-            <h2 className="text-base font-bold text-[#252525]">Nenhum pedido neste momento</h2>
-            <p className="mt-1 text-sm text-[#6B6B6B]">
+          <div className="glass-panel p-12 text-center max-w-md mx-auto">
+            <h2 className="text-base font-bold text-[#F7EDDB]">Nenhum pedido neste momento</h2>
+            <p className="mt-1.5 text-sm text-[#ACA0A4]">
               Novos pedidos aparecerão aqui automaticamente.
             </p>
           </div>
@@ -306,24 +306,24 @@ export function OrdersPage() {
               return (
                 <article
                   key={o.id}
-                  className="bg-white text-[#252525] rounded-2xl overflow-hidden flex flex-col justify-between wine-stage-shadow"
+                  className="glass-panel glass-interactive overflow-hidden flex flex-col justify-between"
                 >
                   <div>
                     {/* Topo do pedido */}
-                    <div className="px-5 py-4 bg-[#FAF9F7] border-b border-[#E5E3DF] flex items-start justify-between gap-2">
+                    <div className="px-5 py-4 bg-black/20 border-b border-[#F7EDDB]/10 flex items-start justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-display text-lg font-extrabold tabular-nums text-[#5B1728]">
+                          <span className="font-display text-lg font-extrabold tabular-nums text-[#F7EDDB]">
                             #{o.order_number}
                           </span>
-                          <span className="text-xs font-medium text-[#6B6B6B]">
+                          <span className="text-xs font-medium text-[#ACA0A4]">
                             {ORDER_CHANNEL_LABELS[o.channel] || o.channel}
                           </span>
                         </div>
-                        <p className="text-xs text-[#6B6B6B] mt-0.5 flex items-center gap-1.5 tabular-nums">
+                        <p className="text-xs text-[#ACA0A4] mt-0.5 flex items-center gap-1.5 tabular-nums">
                           <span>{formatClockTime(o.created_at)}</span>
                           <span>·</span>
-                          <span className={isLate ? 'text-[#9B2226] font-bold inline-flex items-center gap-1' : ''}>
+                          <span className={isLate ? 'text-[#F59AA0] font-bold inline-flex items-center gap-1' : ''}>
                             {isLate ? <AlertTriangle className="h-3 w-3" /> : <Clock className="h-3 w-3 inline" />}{' '}
                             {mins} min
                           </span>
@@ -331,16 +331,16 @@ export function OrdersPage() {
                       </div>
 
                       <span
-                        className={`rounded-full px-3 py-1 text-xs font-bold ${getStatusPillStyle(o.status)}`}
+                        className={`rounded-full px-3 py-1 text-xs font-bold border border-white/10 ${getStatusPillStyle(o.status)}`}
                       >
                         {ORDER_STATUS_LABELS[o.status] || o.status}
                       </span>
                     </div>
 
                     {/* Cliente */}
-                    <div className="px-5 py-3 border-b border-[#EFECE6]">
-                      <p className="text-sm font-bold text-[#252525]">{o.customer_name}</p>
-                      <p className="text-xs text-[#6B6B6B] mt-0.5">
+                    <div className="px-5 py-3 border-b border-[#F7EDDB]/8">
+                      <p className="text-sm font-bold text-[#F6F1EC]">{o.customer_name}</p>
+                      <p className="text-xs text-[#ACA0A4] mt-0.5">
                         {FULFILLMENT_LABELS[o.fulfillment_type] || o.fulfillment_type}
                         {o.neighborhood ? ` · ${o.neighborhood}` : ''}
                         {o.table_name ? ` · ${o.table_name}` : ''}
@@ -349,29 +349,29 @@ export function OrdersPage() {
                     </div>
 
                     {/* Produtos com foto no card da tela */}
-                    <div className="px-5 py-3 divide-y divide-[#F2EFE9]">
+                    <div className="px-5 py-3 divide-y divide-[#F7EDDB]/8">
                       {items.map((item: any, idx: number) => (
                         <div key={item.id || idx} className="py-2.5 first:pt-0 last:pb-0 flex items-center gap-3">
                           <img
                             src={resolveProductImage(item.productName, item.productImageUrl)}
                             alt={item.productName}
-                            className="h-12 w-12 rounded-xl object-cover border border-[#EFECE6] shrink-0"
+                            className="h-12 w-12 rounded-xl object-cover border border-[#F7EDDB]/12 shrink-0"
                             loading="lazy"
                           />
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-bold text-[#252525] truncate">
-                              <span className="text-[#5B1728] tabular-nums">{item.quantity}x</span> {item.productName}
+                            <p className="text-sm font-semibold text-[#F6F1EC] truncate">
+                              <span className="text-[#F2D7BF] font-bold tabular-nums">{item.quantity}x</span> {item.productName}
                             </p>
                             {Array.isArray(item.modifiers) && item.modifiers.length > 0 && (
-                              <p className="text-xs text-[#6B6B6B] truncate">
+                              <p className="text-xs text-[#ACA0A4] truncate">
                                 + {item.modifiers.map((m: any) => m.modifierName).join(', ')}
                               </p>
                             )}
                             {item.notes && (
-                              <p className="text-xs font-medium text-[#9A5B13] truncate">Obs: {item.notes}</p>
+                              <p className="text-xs font-medium text-[#F5CA82] truncate">Obs: {item.notes}</p>
                             )}
                           </div>
-                          <span className="text-xs font-bold tabular-nums text-[#252525]">
+                          <span className="text-xs font-bold tabular-nums text-[#F6F1EC]">
                             {formatBRL(item.lineTotalCents)}
                           </span>
                         </div>
@@ -379,21 +379,21 @@ export function OrdersPage() {
                     </div>
 
                     {o.notes && (
-                      <div className="mx-5 mb-3 px-3 py-2 rounded-xl bg-[#FDF7EC] text-xs text-[#7C470B]">
+                      <div className="mx-5 mb-3 px-3 py-2 rounded-xl bg-[#9A5B13]/20 border border-[#F5CA82]/20 text-xs text-[#F5CA82]">
                         <strong>Obs:</strong> {o.notes}
                       </div>
                     )}
                   </div>
 
                   {/* Total + Ações */}
-                  <div className="px-5 py-3.5 bg-[#FAF9F7] border-t border-[#E5E3DF] flex items-center justify-between gap-2">
-                    <span className="font-display text-xl font-extrabold tabular-nums text-[#5B1728]">
+                  <div className="px-5 py-3.5 bg-black/20 border-t border-[#F7EDDB]/10 flex items-center justify-between gap-2">
+                    <span className="font-display text-xl font-extrabold tabular-nums text-[#F7EDDB]">
                       {formatBRL(o.total_cents)}
                     </span>
 
                     <div className="flex items-center gap-1.5">
                       <Button
-                        variant="secondary"
+                        variant="wineGhost"
                         size="sm"
                         onClick={() => openComandaForPrint(o)}
                         title="Ver e imprimir comanda (sem fotos)"

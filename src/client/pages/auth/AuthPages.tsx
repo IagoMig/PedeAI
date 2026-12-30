@@ -34,22 +34,22 @@ export function SignupPage() {
 
   return (
     <PublicSiteLayout surface="wine">
-      <div className="mx-auto max-w-md px-4 py-16">
-        <div className="bg-white text-[#252525] border border-white/80 rounded-3xl p-8 space-y-5 wine-stage-shadow">
+      <div className="mx-auto max-w-md px-4 py-16 animate-fade-up">
+        <div className="glass-panel p-8 space-y-5 text-[#F6F1EC]">
           <div>
-            <span className="inline-block rounded-full bg-[#F4ECEE] text-[#5B1728] px-3 py-1 text-[11px] font-bold mb-2">
+            <span className="inline-block rounded-full bg-[#F7EDDB]/12 border border-[#F7EDDB]/20 text-[#F7EDDB] px-3 py-1 text-[11px] font-semibold mb-2.5">
               {selectedPlan === 'pro-anual'
                 ? 'Plano Pro Anual selecionado (R$ 69,90/mês · R$ 838,80/ano)'
                 : selectedPlan === 'pro'
                   ? 'Plano Pro selecionado (R$ 89,90/mês)'
                   : '2 meses grátis · Sem cartão agora'}
             </span>
-            <h1 className="text-2xl font-extrabold text-[#252525]">Criar conta e restaurante</h1>
-            <p className="mt-1 text-xs text-[#6B6B6B]">
+            <h1 className="text-2xl font-extrabold text-[#F7EDDB]">Criar conta no Pedi</h1>
+            <p className="mt-1 text-xs text-[#ACA0A4]">
               Inicie imediatamente com 2 meses gratuitos ou ative o Plano Pro na área de assinatura do painel.
             </p>
           </div>
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form onSubmit={onSubmit} className="space-y-4 [&_label>span]:text-[#F7EDDB]/85 [&_input]:bg-black/35 [&_input]:border-[#F7EDDB]/15 [&_input]:text-[#F6F1EC] [&_input]:placeholder:text-[#8E7F84]">
             <Field label="Seu nome completo">
               <Input required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
             </Field>
@@ -65,12 +65,12 @@ export function SignupPage() {
             <Field label="Senha (mínimo 8 caracteres)">
               <Input required type="password" minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
             </Field>
-            <Button type="submit" disabled={loading} className="w-full">
+            <Button type="submit" variant="inverse" disabled={loading} className="w-full">
               {loading ? 'Criando conta...' : 'Criar conta'}
             </Button>
           </form>
-          <p className="text-xs text-center text-[#6B6B6B]">
-            Já possui conta? <Link to="/login" className="text-[#702C3B] font-medium hover:underline">Entrar</Link>
+          <p className="text-xs text-center text-[#ACA0A4]">
+            Já possui conta? <Link to="/login" className="text-[#F7EDDB] font-semibold hover:underline">Entrar</Link>
           </p>
         </div>
       </div>
@@ -111,13 +111,13 @@ export function LoginPage() {
 
   return (
     <PublicSiteLayout surface="wine">
-      <div className="mx-auto max-w-md px-4 py-16">
-        <div className="bg-white text-[#252525] border border-white/80 rounded-3xl p-8 space-y-5 wine-stage-shadow">
+      <div className="mx-auto max-w-md px-4 py-16 animate-fade-up">
+        <div className="glass-panel p-8 space-y-5 text-[#F6F1EC]">
           <div>
-            <h1 className="text-2xl font-extrabold text-[#252525]">Entrar no PedeAí</h1>
-            <p className="mt-1 text-xs text-[#6B6B6B]">Acesse o painel do seu restaurante ou console administrativo.</p>
+            <h1 className="text-2xl font-extrabold text-[#F7EDDB]">Entrar no Pedi</h1>
+            <p className="mt-1 text-xs text-[#ACA0A4]">Acesse o painel do seu restaurante ou console administrativo.</p>
           </div>
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form onSubmit={onSubmit} className="space-y-4 [&_label>span]:text-[#F7EDDB]/85 [&_input]:bg-black/35 [&_input]:border-[#F7EDDB]/15 [&_input]:text-[#F6F1EC] [&_input]:placeholder:text-[#8E7F84]">
             <Field label="E-mail">
               <Input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </Field>
@@ -129,13 +129,13 @@ export function LoginPage() {
                 <Input required maxLength={6} value={totpCode} onChange={(e) => setTotpCode(e.target.value)} />
               </Field>
             )}
-            <Button type="submit" disabled={loading} className="w-full">
+            <Button type="submit" variant="inverse" disabled={loading} className="w-full">
               {loading ? 'Entrando...' : 'Entrar'}
             </Button>
           </form>
-          <div className="flex items-center justify-between text-xs text-[#6B6B6B]">
-            <Link to="/recuperar-senha" className="hover:text-[#252525]">Esqueci minha senha</Link>
-            <Link to="/cadastro" className="text-[#702C3B] font-medium hover:underline">Criar conta</Link>
+          <div className="flex items-center justify-between text-xs text-[#ACA0A4]">
+            <Link to="/recuperar-senha" className="hover:text-[#F7EDDB] transition-colors">Esqueci minha senha</Link>
+            <Link to="/cadastro" className="text-[#F7EDDB] font-semibold hover:underline">Criar conta</Link>
           </div>
         </div>
       </div>

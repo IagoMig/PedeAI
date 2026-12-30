@@ -45,19 +45,23 @@ export function KdsPage() {
       />
 
       {tickets.length === 0 ? (
-        <div className="bg-white border border-[#E5E3DF] rounded-xl p-12 text-center text-sm text-[#6B6B6B]">
+        <div className="surface-elevated p-12 text-center text-sm text-[#6B6B6B]">
           Nenhum ticket pendente na produção.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {tickets.map((t) => {
             const mins = formatTimeAgoMinutes(t.order_created_at || t.created_at);
             const isLate = mins >= 25 && t.status !== 'ready';
             return (
               <div
                 key={t.id}
-                className={`bg-white rounded-xl border p-5 flex flex-col justify-between gap-4 ${
-                  isLate ? 'border-[#9B2226]' : t.status === 'ready' ? 'border-[#1F6E4A]' : 'border-[#E5E3DF]'
+                className={`surface-elevated p-5 flex flex-col justify-between gap-4 transition-all ${
+                  isLate
+                    ? 'border-[#F59AA0]/45'
+                    : t.status === 'ready'
+                      ? 'border-[#84E1B1]/40'
+                      : ''
                 }`}
               >
                 <div className="space-y-3">

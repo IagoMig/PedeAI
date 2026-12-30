@@ -245,7 +245,7 @@ export function FaqPage() {
   const faqs = [
     ['Como funcionam os 2 meses grátis do Plano Free?', 'Você usa todo o sistema sem limite de pedidos ou produtos durante 2 meses. Apenas a automação de WhatsApp é exclusiva do Plano Pro.'],
     ['Como funciona o pagamento do Plano Pro Anual?', 'O valor equivale a R$ 69,90 por mês, cobrado de forma anual antecipada no cartão de crédito no total de R$ 838,80 por ano.'],
-    ['O PedeAí cobra porcentagem sobre as vendas?', 'Não. Você paga apenas o valor fixo do plano escolhido.'],
+    ['O Pedi cobra porcentagem sobre as vendas?', 'Não. Você paga apenas o valor fixo do plano escolhido.'],
     ['O cliente precisa baixar aplicativo ou criar conta?', 'Não. Sua loja abre direto no navegador com visual de aplicativo mobile tanto no celular quanto no computador.'],
   ];
   return (
@@ -368,7 +368,7 @@ export function TermsPage() {
     <PublicSiteLayout>
       <div className="mx-auto max-w-3xl px-4 sm:px-6 py-16 space-y-4 text-sm leading-relaxed text-[#252525]">
         <h1 className="text-3xl font-extrabold tracking-tight">Termos de Uso</h1>
-        <p>O PedeAí oferece sistema online para cardápio digital, gestão de pedidos, salão, caixa, fila de impressão e controle financeiro de restaurantes.</p>
+        <p>O Pedi oferece sistema online para cardápio digital, gestão de pedidos, salão, caixa, fila de impressão e controle financeiro de restaurantes.</p>
         <p>O Plano Free oferece 2 meses gratuitos com recursos operacionais liberados (exceto WhatsApp). O Plano Pro está disponível na cobrança mensal de R$ 89,90 ou anual antecipada de R$ 838,80 (equivalente a R$ 69,90 por mês).</p>
         <p>Comandas impressas são documentos operacionais de conferência e não substituem nota fiscal.</p>
       </div>
@@ -382,7 +382,7 @@ export function PrivacyPage() {
       <div className="mx-auto max-w-3xl px-4 sm:px-6 py-16 space-y-4 text-sm leading-relaxed text-[#252525]">
         <h1 className="text-3xl font-extrabold tracking-tight">Política de Privacidade</h1>
         <p>Os dados de cada restaurante e seus clientes permanecem isolados com segurança e utilizados apenas para operação dos pedidos e gestão autorizada.</p>
-        <p>O PedeAí não armazena dados de cartão de crédito. Pagamentos de assinaturas são processados por gateways externos.</p>
+        <p>O Pedi não armazena dados de cartão de crédito. Pagamentos de assinaturas são processados por gateways externos.</p>
       </div>
     </PublicSiteLayout>
   );
@@ -404,11 +404,11 @@ export function SecurityTechPage() {
     ],
     [
       'Impressão Térmica no Windows',
-      'Compatibilidade com impressoras térmicas USB e rede em bobinas de 58 mm e 80 mm através do PedeAí Print Bridge, com fila resiliente para que nenhum pedido seja perdido caso a impressora fique sem papel.',
+      'Compatibilidade com impressoras térmicas USB e rede em bobinas de 58 mm e 80 mm através do Pedi Print Bridge, com fila resiliente para que nenhum pedido seja perdido caso a impressora fique sem papel.',
     ],
     [
       'Segurança em Pagamentos',
-      'Nenhum número de cartão de crédito é armazenado nos servidores do PedeAí. As cobranças de assinatura utilizam provedores homologados externos.',
+      'Nenhum número de cartão de crédito é armazenado nos servidores do Pedi. As cobranças de assinatura utilizam provedores homologados externos.',
     ],
   ];
 

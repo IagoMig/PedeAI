@@ -148,9 +148,9 @@ export function QrTablePage() {
           style={{ backgroundColor: STORE_CANVAS }}
         >
           <img
-            src="/assets/brand/pedeai-logo.jpg"
-            alt="PedeAí"
-            className="h-14 w-auto rounded-2xl object-contain border border-white/15"
+            src="/assets/brand/pedi-logo.png"
+            alt="Pedi"
+            className="h-14 w-auto object-contain"
           />
           <div className="w-36 h-1 rounded-full bg-white/15 overflow-hidden">
             <div className="h-full w-full bg-[#C46B80] animate-splash-bar" />

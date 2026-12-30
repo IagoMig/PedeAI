@@ -11,15 +11,24 @@ export function BrandMark({
   dark?: boolean;
   size?: 'sm' | 'md' | 'lg';
 }) {
-  const heightClass = size === 'sm' ? 'h-8' : size === 'lg' ? 'h-12' : 'h-10';
+  const heightClass = size === 'sm' ? 'h-7' : size === 'lg' ? 'h-12' : 'h-9';
+  if (dark) {
+    return (
+      <span className="inline-flex items-center select-none">
+        <img
+          src="/assets/brand/pedi-logo.png"
+          alt="Pedi"
+          className={`${heightClass} w-auto object-contain drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)]`}
+        />
+      </span>
+    );
+  }
   return (
-    <span className="inline-flex items-center select-none">
+    <span className="inline-flex items-center select-none rounded-xl bg-[#4B0714] px-2.5 py-1 border border-[#702C3B]/30">
       <img
-        src="/assets/brand/pedeai-logo.jpg"
-        alt="PedeAí"
-        className={`${heightClass} w-auto rounded-xl object-contain ${
-          dark ? 'ring-1 ring-white/15' : 'ring-1 ring-[#3D0D1B]/15'
-        }`}
+        src="/assets/brand/pedi-logo.png"
+        alt="Pedi"
+        className={`${heightClass} w-auto object-contain`}
       />
     </span>
   );
@@ -47,7 +56,7 @@ export function PublicSiteLayout({
   return (
     <div
       className={`min-h-screen flex flex-col ${
-        surface === 'wine' ? 'bg-[#3D0D1B] text-white' : 'bg-[#F7F5F2] text-[#252525]'
+        surface === 'wine' ? 'pedi-ambient-orders text-[#F6F1EC]' : 'bg-[#F7F5F2] text-[#252525]'
       }`}
     >
       <header className="sticky top-0 z-40 glass-wine text-white">

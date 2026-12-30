@@ -1,11 +1,15 @@
 @import "tailwindcss";
 
 @theme {
+  /* Paleta Oficial Pedi — Bordô Profundo, Creme, Vinho Escuro & Carvão */
   --color-wine: #5B1728;
   --color-wine-deep: #3D0D1B;
+  --color-wine-obsidian: #15090D;
   --color-bordo: #702C3B;
   --color-bordo-hover: #5B1728;
   --color-bordo-soft: #F4ECEE;
+  --color-cream: #F7EDDB;
+  --color-cream-muted: #D9CBB8;
   --color-canvas: #F7F5F2;
   --color-surface: #FFFFFF;
   --color-ink: #252525;
@@ -14,6 +18,19 @@
   --color-success: #1F6E4A;
   --color-warning: #9A5B13;
   --color-danger: #9B2226;
+
+  /* Tokens Liquid Glass */
+  --glass-blur-sm: 14px;
+  --glass-blur-md: 20px;
+  --glass-blur-lg: 28px;
+  --glass-border-subtle: rgba(247, 237, 219, 0.08);
+  --glass-border-default: rgba(247, 237, 219, 0.11);
+  --glass-border-strong: rgba(247, 237, 219, 0.18);
+  --glass-specular-top: inset 0 1px 0 rgba(247, 237, 219, 0.14);
+  --glass-specular-strong: inset 0 1px 0 rgba(247, 237, 219, 0.24);
+  --glass-shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, 0.48);
+  --glass-shadow-float: 0 22px 54px -16px rgba(0, 0, 0, 0.68);
+
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   --font-display: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
 }
@@ -53,7 +70,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #702C3B;
+    outline: 2px solid rgba(247, 237, 219, 0.45);
     outline-offset: 2px;
   }
 }
@@ -62,56 +79,202 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Glassmorphism elegante e moderado — reservado para modais, popovers, menus flutuantes e barras sobrepostas */
+/* ==========================================================================
+   CAMADAS LIQUID GLASS — Pedi Premium Glass UI
+   Inspirado em Apple Liquid Glass / Expo Glass Effect
+   Profundidade controlada, transparência realista, reflexos sutis no topo
+   ========================================================================== */
+
+/* Palco ambiental escuro com iluminação arquitetônica muito sutil (sem neon, sem arco-íris) */
+.pedi-ambient-canvas {
+  position: relative;
+  background-color: #0E090B;
+  background-image:
+    radial-gradient(62% 48% at 14% 6%, rgba(102, 22, 44, 0.30) 0%, rgba(102, 22, 44, 0) 70%),
+    radial-gradient(48% 42% at 88% 12%, rgba(75, 16, 32, 0.22) 0%, rgba(75, 16, 32, 0) 68%),
+    radial-gradient(52% 46% at 52% 96%, rgba(62, 14, 28, 0.20) 0%, rgba(62, 14, 28, 0) 72%);
+  background-attachment: fixed;
+}
+
+.pedi-ambient-orders {
+  position: relative;
+  background-color: #16090D;
+  background-image:
+    radial-gradient(65% 52% at 18% 0%, rgba(120, 28, 52, 0.38) 0%, rgba(120, 28, 52, 0) 70%),
+    radial-gradient(50% 45% at 86% 18%, rgba(84, 18, 36, 0.28) 0%, rgba(84, 18, 36, 0) 70%);
+  background-attachment: fixed;
+}
+
+/* Sidebar em vidro bordô profundo translúcido */
+.glass-sidebar {
+  background: rgba(46, 10, 21, 0.72);
+  backdrop-filter: blur(28px) saturate(145%);
+  -webkit-backdrop-filter: blur(28px) saturate(145%);
+  border-right: 1px solid rgba(247, 237, 219, 0.09);
+  box-shadow:
+    inset -1px 0 0 rgba(247, 237, 219, 0.04),
+    8px 0 32px -12px rgba(0, 0, 0, 0.5);
+}
+
+/* Item ativo da sidebar — efeito de vidro iluminado (nunca botão branco chapado) */
+.glass-nav-active {
+  background: rgba(247, 237, 219, 0.13);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(247, 237, 219, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 219, 0.26),
+    0 4px 14px -6px rgba(0, 0, 0, 0.45);
+  color: #F7EDDB;
+}
+
+/* Header translúcido de vidro escuro */
+.glass-header {
+  background: rgba(18, 10, 13, 0.68);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border-bottom: 1px solid rgba(247, 237, 219, 0.08);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+}
+
+/* Camada base de vidro (cards padrão / painéis) */
+.glass-panel {
+  background: rgba(28, 18, 22, 0.56);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  border: 1px solid rgba(247, 237, 219, 0.10);
+  border-radius: 20px;
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 219, 0.14),
+    0 12px 32px -14px rgba(0, 0, 0, 0.52);
+  transition: border-color 0.22s ease, background-color 0.22s ease, transform 0.22s ease;
+}
+
+/* Camada secundária mais leve (cards menores / blocos auxiliares) */
+.glass-card {
+  background: rgba(24, 15, 18, 0.46);
+  backdrop-filter: blur(16px) saturate(128%);
+  -webkit-backdrop-filter: blur(16px) saturate(128%);
+  border: 1px solid rgba(247, 237, 219, 0.085);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 219, 0.11),
+    0 8px 24px -12px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.22s ease, background-color 0.22s ease, transform 0.22s ease;
+}
+
+/* Camada de destaque bordô profundo em vidro (Hero do Dashboard, Economia, Plano Pro) */
+.glass-wine-hero {
+  background: rgba(84, 18, 36, 0.52);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  border: 1px solid rgba(247, 237, 219, 0.17);
+  border-radius: 22px;
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 219, 0.25),
+    0 18px 44px -16px rgba(0, 0, 0, 0.58);
+  transition: border-color 0.22s ease, background-color 0.22s ease, transform 0.22s ease;
+}
+
+/* Camada de destaque creme/bordô suave para métrica principal (Economia com taxas) */
+.glass-cream-accent {
+  background: rgba(112, 34, 54, 0.44);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid rgba(247, 237, 219, 0.22);
+  border-radius: 20px;
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 219, 0.30),
+    0 14px 36px -14px rgba(0, 0, 0, 0.55);
+  transition: border-color 0.22s ease, background-color 0.22s ease, transform 0.22s ease;
+}
+
+/* Superfície recuada (linhas internas, inputs, áreas secundárias sem card dentro de card) */
+.glass-inset {
+  background: rgba(12, 7, 9, 0.42);
+  border: 1px solid rgba(247, 237, 219, 0.07);
+  border-radius: 14px;
+}
+
+/* Interação sutil ao passar o mouse em cards clicáveis */
+.glass-interactive:hover {
+  border-color: rgba(247, 237, 219, 0.20);
+  background: rgba(38, 22, 28, 0.66);
+  transform: translateY(-1px);
+}
+
+/* Glassmorphism elegante para modais, popovers, menus flutuantes e barras sobrepostas */
 .glass-overlay {
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
   border: 1px solid rgba(229, 227, 223, 0.9);
+  box-shadow: 0 20px 48px -16px rgba(24, 12, 16, 0.16);
 }
 
 .glass-wine {
-  background: rgba(61, 13, 27, 0.84);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(44, 10, 20, 0.78);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border-bottom: 1px solid rgba(247, 237, 219, 0.12);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.22);
 }
 
 .glass-wine-popover {
-  background: rgba(91, 23, 40, 0.92);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(58, 14, 27, 0.86);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  border: 1px solid rgba(247, 237, 219, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 219, 0.22),
+    0 18px 42px -12px rgba(0, 0, 0, 0.55);
 }
 
-/* Superfícies com profundidade discreta Apple-like (sem sombras pesadas) */
+/* Superfícies no modo claro (site público / fallback claro) */
 .surface-elevated {
-  background-color: #FFFFFF;
-  border: 1px solid #E5E3DF;
-  border-radius: 18px;
-  box-shadow: 0 2px 10px rgba(37, 37, 37, 0.035);
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(229, 227, 223, 0.92);
+  border-radius: 20px;
+  box-shadow: 0 6px 22px -10px rgba(37, 37, 37, 0.08);
 }
 
 .hairline-card {
-  background-color: #FFFFFF;
-  border: 1px solid #E5E3DF;
-  border-radius: 16px;
-  box-shadow: 0 1px 4px rgba(37, 37, 37, 0.03);
+  background-color: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(229, 227, 223, 0.9);
+  border-radius: 18px;
+  box-shadow: 0 4px 16px -8px rgba(37, 37, 37, 0.06);
 }
 
 .wine-stage-shadow {
-  box-shadow: 0 18px 44px rgba(24, 4, 10, 0.22);
+  box-shadow: 0 22px 54px rgba(10, 2, 5, 0.45);
 }
 
-/* Animações sutis de entrada e revelação no scroll */
+/* ==========================================================================
+   ANIMAÇÕES E MICROINTERAÇÕES (Rápidas, suaves, estilo Apple)
+   ========================================================================== */
 @keyframes fadeUpSubtle {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes glassPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
   }
 }
 
@@ -137,11 +300,15 @@
 }
 
 .animate-fade-up {
-  animation: fadeUpSubtle 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: fadeUpSubtle 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-glass-pop {
+  animation: glassPopIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-cart-pop {
-  animation: cartPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: cartPop 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .animate-splash-bar {
@@ -151,10 +318,10 @@
 
 .reveal-block {
   opacity: 0;
-  transform: translateY(18px);
+  transform: translateY(16px);
   transition:
-    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .reveal-block.is-visible {
@@ -164,6 +331,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up,
+  .animate-glass-pop,
   .reveal-block {
     animation: none !important;
     opacity: 1 !important;
@@ -177,7 +345,7 @@
   height: 6px;
 }
 .kds-scrollbar::-webkit-scrollbar-thumb {
-  background-color: rgba(160, 152, 145, 0.45);
+  background-color: rgba(247, 237, 219, 0.18);
   border-radius: 9999px;
 }
 
@@ -186,55 +354,79 @@
   height: 5px;
 }
 .wine-scrollbar::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.2);
+  background-color: rgba(247, 237, 219, 0.20);
   border-radius: 9999px;
 }
 
 /* ==========================================================================
-   MODO ESCURO OFICIAL DO PAINEL ADMIN (PADRÃO) — Identidade Bordô PedeAí
-   Sem gradientes, sem neon, divisórias hairline discretas, estética Apple-like
+   MODO PREMIUM GLASS OFICIAL DO SAAS PEDI (.admin-dark)
+   Elimina toda aparência chapada/de papel em TODAS as 17 páginas do sistema
    ========================================================================== */
 html.admin-dark,
 html.admin-dark body {
-  background-color: #141213;
-  color: #F3EFEA;
+  background-color: #0E090B;
+  color: #F6F1EC;
   color-scheme: dark;
 }
 
 .admin-dark .glass-overlay {
-  background: rgba(26, 22, 24, 0.88);
-  border-color: rgba(54, 47, 50, 0.92);
-  color: #F3EFEA;
+  background: rgba(26, 14, 18, 0.84);
+  backdrop-filter: blur(28px) saturate(150%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  border: 1px solid rgba(247, 237, 219, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 219, 0.18),
+    0 24px 60px -16px rgba(0, 0, 0, 0.72);
+  color: #F6F1EC;
 }
 
-.admin-dark .surface-elevated,
+.admin-dark .surface-elevated {
+  background: rgba(28, 17, 21, 0.56);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  border: 1px solid rgba(247, 237, 219, 0.10);
+  border-radius: 20px;
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 219, 0.14),
+    0 12px 32px -14px rgba(0, 0, 0, 0.52);
+}
+
 .admin-dark .hairline-card {
-  background-color: #1E1A1C;
-  border-color: #312B2E;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
+  background: rgba(24, 14, 18, 0.46);
+  backdrop-filter: blur(16px) saturate(128%);
+  -webkit-backdrop-filter: blur(16px) saturate(128%);
+  border: 1px solid rgba(247, 237, 219, 0.085);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 219, 0.11),
+    0 8px 24px -12px rgba(0, 0, 0, 0.45);
 }
 
-/* Mapeamento consistente de superfícies, textos e bordas do painel admin no modo escuro */
+/* Superfícies brancas legadas nas 17 páginas -> painéis translúcidos de vidro escuro */
 .admin-dark main .bg-white,
 .admin-dark header .bg-white,
+.admin-dark header .bg-white\/90 {
+  background-color: rgba(28, 17, 21, 0.56);
+  backdrop-filter: blur(18px) saturate(132%);
+  -webkit-backdrop-filter: blur(18px) saturate(132%);
+  box-shadow: inset 0 1px 0 rgba(247, 237, 219, 0.11);
+}
+
+/* Dentro de modais e popovers, o container já tem blur; evitar blur empilhado pesado */
 .admin-dark [role="dialog"] .bg-white,
 .admin-dark [role="dialog"] .bg-white\/95,
 .admin-dark [role="dialog"] .bg-white\/90,
-.admin-dark [role="dialog"] .bg-white\/85,
-.admin-dark header .bg-white\/90 {
-  background-color: #1E1A1C;
+.admin-dark [role="dialog"] .bg-white\/85 {
+  background-color: rgba(26, 15, 19, 0.62);
 }
 
 .admin-dark [role="dialog"] {
-  background-color: rgba(8, 6, 7, 0.72);
+  background-color: rgba(6, 3, 5, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
-.admin-dark [role="dialog"] .hover\:bg-\[\#F7F5F2\]:hover,
-.admin-dark [role="dialog"] .hover\:bg-\[\#FAF9F7\]:hover,
-.admin-dark [role="dialog"] .hover\:bg-\[\#EFECE6\]:hover {
-  background-color: #2A2427;
-}
-
+/* Superfícies secundárias recuadas (filtros, linhas internas, chips) */
 .admin-dark main .bg-\[\#F7F5F2\],
 .admin-dark main .bg-\[\#FAF9F7\],
 .admin-dark main .bg-\[\#EFECE6\],
@@ -244,27 +436,53 @@ html.admin-dark body {
 .admin-dark [role="dialog"] .bg-\[\#FAF9F7\],
 .admin-dark [role="dialog"] .bg-\[\#F7F5F2\],
 .admin-dark [role="dialog"] .bg-\[\#EFECE6\] {
-  background-color: #171415;
+  background-color: rgba(14, 8, 10, 0.48);
 }
 
+/* Superfícies de destaque bordô viram vidro vinho translúcido com brilho superior sutil */
+.admin-dark main .bg-\[\#5B1728\] {
+  background-color: rgba(94, 22, 42, 0.72);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  box-shadow: inset 0 1px 0 rgba(247, 237, 219, 0.22);
+  color: #F7EDDB;
+}
+
+.admin-dark main .bg-\[\#3D0D1B\] {
+  background-color: rgba(58, 12, 26, 0.76);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  box-shadow: inset 0 1px 0 rgba(247, 237, 219, 0.16);
+  color: #F7EDDB;
+}
+
+.admin-dark main .bg-\[\#702C3B\],
+.admin-dark [role="dialog"] .bg-\[\#702C3B\],
+.admin-dark [role="dialog"] .bg-\[\#5B1728\] {
+  background-color: rgba(114, 34, 54, 0.86);
+  box-shadow: inset 0 1px 0 rgba(247, 237, 219, 0.24);
+  color: #F7EDDB;
+}
+
+/* Badges e tons semânticos translúcidos (vidro colorido controlado, sem neon) */
 .admin-dark main .bg-\[\#F4ECEE\],
 .admin-dark [role="dialog"] .bg-\[\#F4ECEE\] {
-  background-color: #341822;
+  background-color: rgba(112, 44, 59, 0.26);
 }
 
 .admin-dark main .border-\[\#E4CDD2\],
 .admin-dark [role="dialog"] .border-\[\#E4CDD2\] {
-  border-color: #5C2A3B;
+  border-color: rgba(232, 165, 180, 0.24);
 }
 
 .admin-dark main .bg-\[\#ECF6F0\],
 .admin-dark [role="dialog"] .bg-\[\#ECF6F0\] {
-  background-color: #152C22;
+  background-color: rgba(31, 110, 74, 0.22);
 }
 
 .admin-dark main .border-\[\#CBE5D6\],
 .admin-dark [role="dialog"] .border-\[\#CBE5D6\] {
-  border-color: #255440;
+  border-color: rgba(126, 224, 173, 0.24);
 }
 
 .admin-dark main .bg-\[\#FDF2F2\],
@@ -273,18 +491,18 @@ html.admin-dark body {
 .admin-dark [role="dialog"] .bg-\[\#FDF2F2\],
 .admin-dark [role="dialog"] .bg-\[\#FDEEEF\],
 .admin-dark [role="dialog"] .bg-\[\#FCECEE\] {
-  background-color: #35161B;
+  background-color: rgba(155, 34, 38, 0.24);
 }
 
 .admin-dark main .border-\[\#F1CDCF\],
 .admin-dark [role="dialog"] .border-\[\#F1CDCF\] {
-  border-color: #632830;
+  border-color: rgba(247, 148, 154, 0.26);
 }
 
 .admin-dark main .bg-\[\#F2F0EC\],
 .admin-dark main .bg-\[\#F5F3F0\],
 .admin-dark [role="dialog"] .bg-\[\#F2F0EC\] {
-  background-color: #282325;
+  background-color: rgba(247, 237, 219, 0.08);
 }
 
 .admin-dark main .bg-\[\#FDF4E7\],
@@ -293,24 +511,25 @@ html.admin-dark body {
 .admin-dark [role="dialog"] .bg-\[\#FDF4E7\],
 .admin-dark [role="dialog"] .bg-\[\#FDF3E7\],
 .admin-dark [role="dialog"] .bg-\[\#FDF7EC\] {
-  background-color: #332512;
+  background-color: rgba(154, 91, 19, 0.22);
 }
 
 .admin-dark main .border-\[\#F0DCBA\],
 .admin-dark [role="dialog"] .border-\[\#F0DCBA\] {
-  border-color: #5E431E;
+  border-color: rgba(246, 200, 125, 0.24);
 }
 
+/* Hierarquia tipográfica suave (Branco suave + neutros quentes + creme de marca) */
 .admin-dark main .text-\[\#252525\],
 .admin-dark header .text-\[\#252525\],
 .admin-dark [role="dialog"] .text-\[\#252525\] {
-  color: #F4F0EC;
+  color: #F6F1EC;
 }
 
 .admin-dark main .text-\[\#6B6B6B\],
 .admin-dark header .text-\[\#6B6B6B\],
 .admin-dark [role="dialog"] .text-\[\#6B6B6B\] {
-  color: #BDB5B8;
+  color: #ACA0A4;
 }
 
 .admin-dark main .text-\[\#702C3B\],
@@ -318,71 +537,101 @@ html.admin-dark body {
 .admin-dark main .text-\[\#3D0D1B\],
 .admin-dark [role="dialog"] .text-\[\#702C3B\],
 .admin-dark [role="dialog"] .text-\[\#5B1728\] {
-  color: #E89FB0;
+  color: #F2D7BF;
 }
 
 .admin-dark main .text-\[\#1F6E4A\],
 .admin-dark [role="dialog"] .text-\[\#1F6E4A\] {
-  color: #7EE0AD;
+  color: #84E1B1;
 }
 
 .admin-dark main .text-\[\#9A5B13\],
 .admin-dark [role="dialog"] .text-\[\#9A5B13\] {
-  color: #F6C87D;
+  color: #F5CA82;
 }
 
 .admin-dark main .text-\[\#9B2226\],
 .admin-dark main .text-\[\#9B1C1C\],
 .admin-dark [role="dialog"] .text-\[\#9B2226\] {
-  color: #F7949A;
+  color: #F59AA0;
 }
 
-/* Garantir texto branco puro em botões/badges com fundo bordô escuro */
-.admin-dark main .bg-\[\#702C3B\],
-.admin-dark main .bg-\[\#5B1728\],
-.admin-dark main .bg-\[\#3D0D1B\],
-.admin-dark [role="dialog"] .bg-\[\#702C3B\],
-.admin-dark [role="dialog"] .bg-\[\#5B1728\] {
-  color: #FFFFFF;
-}
-
+/* Bordas translúcidas ultrafinas */
 .admin-dark main .border-\[\#E5E3DF\],
 .admin-dark header .border-\[\#E5E3DF\],
 .admin-dark [role="dialog"] .border-\[\#E5E3DF\],
-.admin-dark main .border-\[\#EFECE6\] {
-  border-color: #312B2E;
+.admin-dark main .border-\[\#EFECE6\],
+.admin-dark main .border-\[\#EBE8E2\] {
+  border-color: rgba(247, 237, 219, 0.10);
 }
 
 .admin-dark main .divide-\[\#E5E3DF\] > :not(:last-child),
 .admin-dark header .divide-\[\#E5E3DF\] > :not(:last-child),
 .admin-dark [role="dialog"] .divide-\[\#E5E3DF\] > :not(:last-child) {
-  border-color: #312B2E;
+  border-color: rgba(247, 237, 219, 0.08);
 }
 
+/* Microinterações de hover com iluminação sutil */
 .admin-dark main .hover\:bg-\[\#FAF9F7\]:hover,
 .admin-dark main .hover\:bg-\[\#F7F5F2\]:hover,
 .admin-dark main .hover\:bg-\[\#ECEAE5\]:hover,
 .admin-dark main .hover\:bg-\[\#EFECE6\]:hover,
-.admin-dark header .hover\:bg-\[\#ECEAE5\]:hover {
-  background-color: #282225;
+.admin-dark header .hover\:bg-\[\#ECEAE5\]:hover,
+.admin-dark [role="dialog"] .hover\:bg-\[\#F7F5F2\]:hover,
+.admin-dark [role="dialog"] .hover\:bg-\[\#FAF9F7\]:hover,
+.admin-dark [role="dialog"] .hover\:bg-\[\#EFECE6\]:hover {
+  background-color: rgba(247, 237, 219, 0.07);
 }
 
+/* Campos de formulário em vidro recuado com foco luminoso suave */
 .admin-dark main input:not([type="checkbox"]):not([type="radio"]),
 .admin-dark main select,
 .admin-dark main textarea,
 .admin-dark [role="dialog"] input:not([type="checkbox"]):not([type="radio"]),
 .admin-dark [role="dialog"] select,
 .admin-dark [role="dialog"] textarea {
-  background-color: #161314;
-  border-color: #383135;
-  color: #F3EFEA;
+  background-color: rgba(12, 7, 9, 0.56);
+  border-color: rgba(247, 237, 219, 0.12);
+  color: #F6F1EC;
+  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.admin-dark main input:not([type="checkbox"]):not([type="radio"]):focus,
+.admin-dark main select:focus,
+.admin-dark main textarea:focus,
+.admin-dark [role="dialog"] input:not([type="checkbox"]):not([type="radio"]):focus,
+.admin-dark [role="dialog"] select:focus,
+.admin-dark [role="dialog"] textarea:focus {
+  background-color: rgba(18, 10, 13, 0.72);
+  border-color: rgba(247, 237, 219, 0.34);
+  box-shadow: 0 0 0 3px rgba(112, 44, 59, 0.28);
+}
+
+.admin-dark main select option,
+.admin-dark [role="dialog"] select option {
+  background-color: #1A1014;
+  color: #F6F1EC;
 }
 
 .admin-dark main input::placeholder,
 .admin-dark main textarea::placeholder,
 .admin-dark [role="dialog"] input::placeholder,
 .admin-dark [role="dialog"] textarea::placeholder {
-  color: #7D7679;
+  color: #7D7175;
+}
+
+/* Tabelas refinadas dentro de painéis de vidro */
+.admin-dark main table thead th {
+  color: #A89A9E;
+  border-bottom-color: rgba(247, 237, 219, 0.10);
+}
+
+.admin-dark main table tbody tr {
+  transition: background-color 0.16s ease;
+}
+
+.admin-dark main table tbody tr:hover {
+  background-color: rgba(247, 237, 219, 0.04);
 }
 
 /* Preserva contraste branco puro em QR Codes para leitura pela câmera */

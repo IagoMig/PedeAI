@@ -104,7 +104,7 @@ export function OnboardingPage() {
                   <option>Marmitaria</option>
                 </Select>
               </Field>
-              <Field label="Link da sua loja" hint={`pedeai.com/${form.slug || 'sua-loja'}`}>
+              <Field label="Link da sua loja" hint={`pedi.com.br/${form.slug || 'sua-loja'}`}>
                 <Input
                   required
                   value={form.slug}

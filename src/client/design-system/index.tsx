@@ -3,6 +3,34 @@ import { X, CheckCircle2, AlertCircle, Info } from 'lucide-react';
 
 export * from './charts';
 
+// --- GlassPanel (Superfície de vidro reutilizável com variações controladas de profundidade) ---
+export function GlassPanel({
+  variant = 'panel',
+  interactive = false,
+  className = '',
+  children,
+}: {
+  variant?: 'panel' | 'card' | 'wine' | 'cream' | 'inset';
+  interactive?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const variants = {
+    panel: 'glass-panel',
+    card: 'glass-card',
+    wine: 'glass-wine-hero text-[#F7EDDB]',
+    cream: 'glass-cream-accent text-[#F7EDDB]',
+    inset: 'glass-inset',
+  };
+  return (
+    <div
+      className={`${variants[variant]} ${interactive ? 'glass-interactive' : ''} ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
 // --- Logo adaptável do restaurante (respeita proporção horizontal, vertical ou quadrada sem cortar) ---
 export function RestaurantLogo({
   logoUrl,
@@ -30,7 +58,7 @@ export function RestaurantLogo({
   if (logoUrl && logoUrl.trim().length > 0) {
     return (
       <div
-        className={`inline-flex items-center justify-center rounded-2xl bg-white border border-[#EBE8E2] px-2 py-1.5 shrink-0 overflow-hidden ${boxSizes[size]} ${className}`}
+        className={`inline-flex items-center justify-center rounded-2xl bg-white/95 border border-[#EBE8E2] px-2 py-1.5 shrink-0 overflow-hidden ${boxSizes[size]} ${className}`}
       >
         <img
           src={logoUrl}
@@ -43,7 +71,7 @@ export function RestaurantLogo({
 
   return (
     <div
-      className={`inline-flex items-center justify-center rounded-2xl bg-[#5B1728] text-white font-display font-extrabold shrink-0 ${fallbackSizes[size]} ${className}`}
+      className={`inline-flex items-center justify-center rounded-2xl bg-[#5B1728] text-[#F7EDDB] border border-white/15 font-display font-extrabold shrink-0 ${fallbackSizes[size]} ${className}`}
     >
       {initial}
     </div>
@@ -129,7 +157,7 @@ export function Reveal({
   );
 }
 
-// --- Button ---
+// --- Button (Microinterações suaves, reflexo sutil superior e feedback tátil) ---
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'bordo' | 'secondary' | 'inverse' | 'wineGhost' | 'ghost' | 'danger';
   size?: 'sm' | 'md' | 'lg' | 'xl';
@@ -143,7 +171,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   const base =
-    'inline-flex items-center justify-center gap-2 font-medium rounded-xl transition-all duration-200 cursor-pointer active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap';
+    'inline-flex items-center justify-center gap-2 font-medium rounded-xl transition-all duration-200 cursor-pointer active:scale-[0.985] disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap';
   const sizes = {
     sm: 'text-xs px-3.5 py-2',
     md: 'text-sm px-4 py-2.5',
@@ -151,13 +179,20 @@ export function Button({
     xl: 'text-base px-7 py-3.5 font-semibold',
   };
   const variants = {
-    primary: 'bg-[#5B1728] text-white hover:bg-[#3D0D1B] border border-[#5B1728]',
-    bordo: 'bg-[#702C3B] text-white hover:bg-[#5B1728] border border-[#702C3B]',
-    secondary: 'bg-white text-[#252525] border border-[#E5E3DF] hover:bg-[#F7F5F2] hover:border-[#D5D1CA]',
-    inverse: 'bg-white text-[#5B1728] border border-white hover:bg-[#F7F5F2] font-semibold',
-    wineGhost: 'bg-white/10 text-white border border-white/18 hover:bg-white/18',
-    ghost: 'bg-transparent text-[#252525] hover:bg-[#ECEAE5] border border-transparent',
-    danger: 'bg-white text-[#9B2226] border border-[#E5C9CA] hover:bg-[#FDF2F2]',
+    primary:
+      'bg-[#6B1A30] text-[#F7EDDB] hover:bg-[#7E213A] border border-[#F7EDDB]/20 shadow-[inset_0_1px_0_rgba(247,237,219,0.24),0_6px_18px_-8px_rgba(0,0,0,0.5)]',
+    bordo:
+      'bg-[#702C3B] text-[#F7EDDB] hover:bg-[#823446] border border-[#F7EDDB]/18 shadow-[inset_0_1px_0_rgba(247,237,219,0.22)]',
+    secondary:
+      'bg-white text-[#252525] border border-[#E5E3DF] hover:bg-[#F7F5F2] hover:border-[#D5D1CA]',
+    inverse:
+      'bg-[#F7EDDB] text-[#3D0D1B] border border-[#F7EDDB] hover:bg-[#FFFFFF] font-semibold shadow-[0_6px_20px_-8px_rgba(0,0,0,0.35)]',
+    wineGhost:
+      'bg-[#F7EDDB]/10 text-[#F7EDDB] border border-[#F7EDDB]/18 hover:bg-[#F7EDDB]/16 backdrop-blur-md',
+    ghost:
+      'bg-transparent text-[#252525] hover:bg-[#ECEAE5] border border-transparent',
+    danger:
+      'bg-white text-[#9B2226] border border-[#E5C9CA] hover:bg-[#FDF2F2]',
   };
   return (
     <button
@@ -191,7 +226,7 @@ export function Field({
 }
 
 const inputBase =
-  'w-full rounded-xl border border-[#E5E3DF] bg-white px-3.5 py-2.5 text-sm text-[#252525] placeholder:text-[#9A9A9A] focus:border-[#5B1728] focus:outline-none transition-colors';
+  'w-full rounded-xl border border-[#E5E3DF] bg-white px-3.5 py-2.5 text-sm text-[#252525] placeholder:text-[#9A9A9A] focus:border-[#702C3B] focus:outline-none transition-all duration-150';
 
 export function Input({ className = '', ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input className={`${inputBase} ${className}`} {...props} />;
@@ -218,8 +253,8 @@ export function Badge({
   const styles = {
     neutral: 'bg-[#F2F0EC] text-[#252525] border-[#E5E3DF]',
     bordo: 'bg-[#F4ECEE] text-[#5B1728] border-[#E4CDD2]',
-    wine: 'bg-[#5B1728] text-white border-[#5B1728]',
-    inverse: 'bg-white/14 text-white border-white/20',
+    wine: 'bg-[#5B1728] text-[#F7EDDB] border-[#F7EDDB]/20',
+    inverse: 'bg-[#F7EDDB]/14 text-[#F7EDDB] border-[#F7EDDB]/22 backdrop-blur-sm',
     success: 'bg-[#ECF6F0] text-[#1F6E4A] border-[#CBE5D6]',
     warning: 'bg-[#FDF4E7] text-[#9A5B13] border-[#F0DCBA]',
     danger: 'bg-[#FDEEEF] text-[#9B2226] border-[#F1CDCF]',
@@ -237,8 +272,10 @@ export function StatusDot({ active, label }: { active: boolean; label?: string }
   return (
     <span className="inline-flex items-center gap-2 text-xs font-medium text-[#252525]">
       <span
-        className={`inline-block h-2.5 w-2.5 rounded-full ${
-          active ? 'bg-[#1F6E4A]' : 'bg-[#B4B0A8]'
+        className={`inline-block h-2 w-2 rounded-full ${
+          active
+            ? 'bg-[#3DD68C] shadow-[0_0_8px_rgba(61,214,140,0.45)]'
+            : 'bg-[#7A7074]'
         }`}
       />
       {label}
@@ -262,14 +299,14 @@ export function PageHeader({
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between pb-6 border-b border-[#E5E3DF] mb-7">
       <div>
         {eyebrow && (
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#702C3B] mb-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#702C3B] mb-1.5">
             {eyebrow}
           </p>
         )}
-        <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-[#252525] leading-tight">
+        <h1 className="text-2xl sm:text-[30px] font-bold tracking-tight text-[#252525] leading-tight">
           {title}
         </h1>
-        {description && <p className="mt-1.5 text-sm text-[#6B6B6B] max-w-2xl">{description}</p>}
+        {description && <p className="mt-1.5 text-sm text-[#6B6B6B] max-w-2xl leading-relaxed">{description}</p>}
       </div>
       {actions && <div className="flex items-center gap-2.5 flex-wrap shrink-0">{actions}</div>}
     </div>
@@ -297,17 +334,17 @@ export function Tabs({
             <button
               key={t.id}
               onClick={() => onChange(t.id)}
-              className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
+              className={`px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all duration-200 whitespace-nowrap cursor-pointer border ${
                 isActive
-                  ? 'bg-white text-[#3D0D1B]'
-                  : 'bg-white/10 text-white/80 hover:bg-white/18 hover:text-white'
+                  ? 'bg-[#F7EDDB]/18 text-[#F7EDDB] border-[#F7EDDB]/30 backdrop-blur-md shadow-[inset_0_1px_0_rgba(247,237,219,0.28)]'
+                  : 'bg-[#F7EDDB]/6 text-[#F7EDDB]/75 border-transparent hover:bg-[#F7EDDB]/12 hover:text-[#F7EDDB]'
               }`}
             >
               {t.label}
               {typeof t.count === 'number' && (
                 <span
                   className={`ml-2 text-xs tabular-nums px-1.5 py-0.5 rounded-full ${
-                    isActive ? 'bg-[#F4ECEE] text-[#5B1728]' : 'bg-white/12 text-white/85'
+                    isActive ? 'bg-[#F7EDDB]/20 text-[#F7EDDB]' : 'bg-white/10 text-[#F7EDDB]/80'
                   }`}
                 >
                   {t.count}
@@ -321,16 +358,16 @@ export function Tabs({
   }
 
   return (
-    <div className="flex items-center gap-1 border-b border-[#E5E3DF] mb-6 overflow-x-auto">
+    <div className="flex items-center gap-1.5 border-b border-[#E5E3DF] mb-6 overflow-x-auto">
       {tabs.map((t) => {
         const isActive = active === t.id;
         return (
           <button
             key={t.id}
             onClick={() => onChange(t.id)}
-            className={`px-4 py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-3 text-sm font-semibold border-b-2 transition-all duration-150 whitespace-nowrap cursor-pointer ${
               isActive
-                ? 'border-[#5B1728] text-[#5B1728]'
+                ? 'border-[#F2D7BF] text-[#5B1728]'
                 : 'border-transparent text-[#6B6B6B] hover:text-[#252525]'
             }`}
           >
@@ -351,7 +388,7 @@ export function Tabs({
   );
 }
 
-// --- EmptyState ---
+// --- EmptyState (Visual refinado com vidro translúcido) ---
 export function EmptyState({
   title,
   description,
@@ -366,7 +403,7 @@ export function EmptyState({
   return (
     <div className="py-14 px-6 text-center surface-elevated">
       {icon && (
-        <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F4ECEE] text-[#5B1728]">
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F4ECEE] text-[#5B1728] border border-[#E4CDD2]">
           {icon}
         </div>
       )}
@@ -377,7 +414,7 @@ export function EmptyState({
   );
 }
 
-// --- Modal com Glassmorphism elegante e moderado ---
+// --- Modal com Liquid Glass sofisticado ---
 export function Modal({
   open,
   onClose,
@@ -396,8 +433,8 @@ export function Modal({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#252525]/35"
-      style={{ backdropFilter: 'blur(6px)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+      style={{ backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' }}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -406,7 +443,7 @@ export function Modal({
       }}
     >
       <div
-        className={`w-full ${maxWidth} glass-overlay rounded-2xl overflow-hidden max-h-[90vh] flex flex-col animate-fade-up`}
+        className={`w-full ${maxWidth} glass-overlay rounded-2xl overflow-hidden max-h-[90vh] flex flex-col animate-glass-pop`}
       >
         <div className="flex items-start justify-between px-6 py-4 border-b border-[#E5E3DF] bg-white/85">
           <div>
@@ -415,7 +452,7 @@ export function Modal({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#6B6B6B] hover:text-[#252525] hover:bg-[#F7F5F2] cursor-pointer"
+            className="p-1.5 rounded-lg text-[#6B6B6B] hover:text-[#252525] hover:bg-[#F7F5F2] transition-colors cursor-pointer"
             aria-label="Fechar modal"
           >
             <X className="h-4 w-4" />
@@ -456,11 +493,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {items.map((item) => (
           <div
             key={item.id}
-            className="glass-overlay rounded-2xl px-4 py-3.5 flex items-center gap-3 text-sm font-medium text-[#252525] animate-fade-up"
+            className="glass-overlay rounded-2xl px-4 py-3.5 flex items-center gap-3 text-sm font-medium text-[#252525] animate-glass-pop"
           >
-            {item.tone === 'success' && <CheckCircle2 className="h-4 w-4 text-[#1F6E4A] shrink-0" />}
-            {item.tone === 'error' && <AlertCircle className="h-4 w-4 text-[#9B2226] shrink-0" />}
-            {item.tone === 'info' && <Info className="h-4 w-4 text-[#5B1728] shrink-0" />}
+            {item.tone === 'success' && <CheckCircle2 className="h-4 w-4 text-[#3DD68C] shrink-0" />}
+            {item.tone === 'error' && <AlertCircle className="h-4 w-4 text-[#F59AA0] shrink-0" />}
+            {item.tone === 'info' && <Info className="h-4 w-4 text-[#F2D7BF] shrink-0" />}
             <span className="flex-1">{item.message}</span>
           </div>
         ))}

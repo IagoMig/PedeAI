@@ -92,8 +92,8 @@ export function FinancePage() {
         }
       />
 
-      {/* Resumo Financeiro Consolidado com Presença Visual */}
-      <section className="rounded-3xl overflow-hidden border border-[#E5E3DF] bg-white">
+      {/* Resumo Financeiro Consolidado com Profundidade em Vidro */}
+      <section className="surface-elevated overflow-hidden">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E5E3DF]">
           <div className="p-6">
             <p className="text-xs font-semibold uppercase tracking-wider text-[#6B6B6B]">Faturamento bruto</p>
@@ -120,14 +120,14 @@ export function FinancePage() {
               Pagas: {formatBRL(s.paidExpensesCents)}
             </p>
           </div>
-          <div className="p-6 bg-[#5B1728] text-white">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#E8C5CD]">
+          <div className="p-6 bg-[#5B1728]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#F7EDDB]/80">
               Resultado operacional
             </p>
-            <p className="mt-2 font-display text-2xl sm:text-3xl font-extrabold tabular-nums text-white">
+            <p className="mt-2 font-display text-2xl sm:text-3xl font-extrabold tabular-nums text-[#F7EDDB]">
               {formatBRL(s.estimatedOperatingResultCents)}
             </p>
-            <p className="mt-1 text-xs text-white/75">Receita líquida menos despesas</p>
+            <p className="mt-1 text-xs text-[#F7EDDB]/70">Receita líquida menos despesas</p>
           </div>
         </div>
       </section>

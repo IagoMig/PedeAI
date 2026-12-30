@@ -179,7 +179,7 @@ export function PlatformAdminPage() {
         <main className="flex-1 p-5 sm:p-8 lg:p-10 max-w-6xl w-full mx-auto space-y-8">
           <PageHeader
             eyebrow="Console Administrativo Geral"
-            title="Administração da Plataforma PedeAí"
+            title="Administração da Plataforma Pedi"
             description="Governança isolada de restaurantes (tenants), planos SaaS, feature flags, leads e diagnóstico auditado sem impersonation livre."
           />
 

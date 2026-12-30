@@ -71,33 +71,33 @@ export function MinhaEconomiaPage() {
         ))}
       </div>
 
-      {/* Destaque principal Vinho Profundo */}
-      <section className="rounded-3xl bg-[#5B1728] text-white p-8 sm:p-12 space-y-8 border border-[#3D0D1B]">
+      {/* Destaque principal em Liquid Glass Bordô/Creme */}
+      <section className="glass-cream-accent p-8 sm:p-10 space-y-8">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#E8C5CD]">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#F7EDDB]/80">
             Economia estimada no período
           </p>
-          <p className="mt-3 font-display text-5xl sm:text-6xl font-extrabold tracking-tight tabular-nums text-white">
+          <p className="mt-3 font-display text-5xl sm:text-6xl font-extrabold tracking-tight tabular-nums text-[#F7EDDB]">
             {formatBRL(data.estimatedSavingsCents)}
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-7 border-t border-white/15">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-7 border-t border-[#F7EDDB]/15">
           <div>
-            <p className="text-xs text-white/65">Volume direto elegível</p>
-            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-white">
+            <p className="text-xs text-[#F7EDDB]/65">Volume direto elegível</p>
+            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[#F7EDDB]">
               {formatBRL(data.eligibleVolumeCents)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-white/65">Pedidos nos canais próprios</p>
-            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-white">
+            <p className="text-xs text-[#F7EDDB]/65">Pedidos nos canais próprios</p>
+            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[#F7EDDB]">
               {data.eligibleOrdersCount}
             </p>
           </div>
           <div>
-            <p className="text-xs text-white/65">Taxa de referência configurada</p>
-            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-white">
+            <p className="text-xs text-[#F7EDDB]/65">Taxa de referência configurada</p>
+            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[#F7EDDB]">
               {data.referenceCommissionPercent}%
             </p>
           </div>

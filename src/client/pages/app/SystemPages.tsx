@@ -199,7 +199,7 @@ export const OFFICIAL_PLAN_CARDS: PlanOptionCard[] = [
     totalChargeLabel: 'R$ 0,00 durante 2 meses',
     description: 'Todas as funções liberadas sem limite de pedidos ou produtos durante os 2 meses.',
     includedFeatures: [
-      'Todas as funcionalidades do PedeAí',
+      'Todas as funcionalidades do Pedi',
       'Sem limitação de recursos por 2 meses',
       'Loja online estilo app, Pedidos, PDV e Cozinha',
       'Mesas com QR Code, Impressão e Financeiro',
@@ -293,12 +293,12 @@ export function SubscriptionPage() {
       />
 
       {data.subscription && (
-        <div className="rounded-2xl bg-[#5B1728] text-white p-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="glass-wine-hero p-6 sm:p-7 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-xs text-white/75">Plano ativo na sua conta</p>
-            <h2 className="text-2xl font-extrabold mt-0.5">{data.subscription.plan_name}</h2>
-            <p className="text-xs text-white/80 mt-1">
-              Status: <strong>Liberado para teste</strong> (WhatsApp com IA e todos os módulos habilitados)
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#F7EDDB]/70">Plano ativo na sua conta</p>
+            <h2 className="text-2xl font-extrabold mt-1 text-[#F7EDDB]">{data.subscription.plan_name}</h2>
+            <p className="text-xs text-[#F7EDDB]/75 mt-1">
+              Status: <strong className="text-[#F7EDDB]">Liberado para teste</strong> (WhatsApp com IA e todos os módulos habilitados)
             </p>
           </div>
           {currentSlug !== 'pro' && (
@@ -321,7 +321,7 @@ export function SubscriptionPage() {
               key={card.slug}
               className={`rounded-2xl p-6 flex flex-col justify-between ${
                 card.recommended
-                  ? 'bg-[#3D0D1B] text-white'
+                  ? 'glass-cream-accent text-[#F7EDDB]'
                   : 'surface-elevated text-[#252525]'
               }`}
             >
@@ -329,7 +329,7 @@ export function SubscriptionPage() {
                 <div className="flex items-center justify-between">
                   <h3 className="text-lg font-extrabold">{card.name}</h3>
                   {card.recommended && (
-                    <span className="rounded-full bg-white text-[#3D0D1B] px-2.5 py-0.5 text-xs font-bold">
+                    <span className="rounded-full bg-[#F7EDDB] text-[#3D0D1B] px-2.5 py-0.5 text-xs font-bold">
                       Recomendado
                     </span>
                   )}
@@ -339,10 +339,10 @@ export function SubscriptionPage() {
                   <span className="font-display text-3xl font-extrabold tabular-nums">
                     {card.headlinePrice}
                   </span>
-                  <span className={`ml-1 text-xs ${card.recommended ? 'text-white/75' : 'text-[#6B6B6B]'}`}>
+                  <span className={`ml-1 text-xs ${card.recommended ? 'text-[#F7EDDB]/75' : 'text-[#6B6B6B]'}`}>
                     {card.priceSuffix}
                   </span>
-                  <p className={`mt-1.5 text-xs ${card.recommended ? 'text-white/80' : 'text-[#6B6B6B]'}`}>
+                  <p className={`mt-1.5 text-xs ${card.recommended ? 'text-[#F7EDDB]/75' : 'text-[#6B6B6B]'}`}>
                     {card.billingSummary}
                   </p>
                 </div>

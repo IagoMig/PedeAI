@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 
 export interface ChartPoint {
   label: string;
@@ -20,28 +20,32 @@ function buildSmoothSvgPath(points: Array<{ x: number; y: number }>): string {
 }
 
 /**
- * Gráfico de Área e Linha em SVG puro com paleta Bordô/Vinho do PedeAí (sem gradientes CSS).
+ * Gráfico de Área e Linha em SVG puro com brilho discreto na paleta Bordô/Creme do Pedi.
  */
 export function AreaTrendChart({
   data,
   formatValue = (v) => String(v),
   formatSecondary,
-  theme = 'light',
-  height = 196,
+  theme = 'dark',
+  height = 204,
 }: {
   data: ChartPoint[];
   formatValue?: (val: number) => string;
   formatSecondary?: (val: number) => string;
-  theme?: 'light' | 'wine';
+  theme?: 'light' | 'wine' | 'dark';
   height?: number;
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const uid = useId().replace(/:/g, '');
+  const isDarkOrWine = theme === 'wine' || theme === 'dark';
 
   if (!data || data.length === 0) {
     return (
       <div
-        className={`flex items-center justify-center text-xs rounded-xl ${
-          theme === 'wine' ? 'text-white/60 bg-white/5' : 'text-[#6B6B6B] bg-[#F7F5F2]'
+        className={`flex items-center justify-center text-xs rounded-2xl border ${
+          isDarkOrWine
+            ? 'text-[#A89A9E] bg-black/20 border-[#F7EDDB]/8'
+            : 'text-[#6B6B6B] bg-[#F7F5F2] border-[#E5E3DF]'
         }`}
         style={{ height }}
       >
@@ -52,7 +56,7 @@ export function AreaTrendChart({
 
   const width = 640;
   const padX = 28;
-  const padTop = 22;
+  const padTop = 24;
   const padBottom = 34;
   const plotW = width - padX * 2;
   const plotH = height - padTop - padBottom;
@@ -72,11 +76,10 @@ export function AreaTrendChart({
       ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${baselineY} L ${coords[0].x.toFixed(1)} ${baselineY} Z`
       : '';
 
-  const strokeColor = theme === 'wine' ? '#FFFFFF' : '#5B1728';
-  const fillColor = theme === 'wine' ? 'rgba(255, 255, 255, 0.13)' : 'rgba(91, 23, 40, 0.10)';
-  const gridColor = theme === 'wine' ? 'rgba(255, 255, 255, 0.12)' : '#ECEAE5';
-  const labelColor = theme === 'wine' ? 'rgba(255, 255, 255, 0.68)' : '#6B6B6B';
-  const dotBg = theme === 'wine' ? '#3D0D1B' : '#FFFFFF';
+  const strokeColor = theme === 'wine' ? '#F7EDDB' : isDarkOrWine ? '#E8C5B0' : '#5B1728';
+  const gridColor = isDarkOrWine ? 'rgba(247, 237, 219, 0.08)' : '#ECEAE5';
+  const labelColor = isDarkOrWine ? 'rgba(247, 237, 219, 0.56)' : '#6B6B6B';
+  const dotBg = isDarkOrWine ? '#1B0E12' : '#FFFFFF';
 
   const activeIndex = hoverIdx !== null ? hoverIdx : coords.length - 1;
   const activeCoord = coords[activeIndex];
@@ -84,17 +87,26 @@ export function AreaTrendChart({
   return (
     <div className="relative select-none">
       {activeCoord && (
-        <div className="flex items-center justify-between text-xs mb-2.5">
-          <span className={theme === 'wine' ? 'text-white/75' : 'text-[#6B6B6B]'}>
-            Referência: <strong className={theme === 'wine' ? 'text-white' : 'text-[#252525]'}>{activeCoord.point.label}</strong>
+        <div className="flex items-center justify-between text-xs mb-3">
+          <span className={isDarkOrWine ? 'text-[#A89A9E]' : 'text-[#6B6B6B]'}>
+            Período:{' '}
+            <strong className={isDarkOrWine ? 'text-[#F7EDDB] font-semibold' : 'text-[#252525]'}>
+              {activeCoord.point.label}
+            </strong>
           </span>
-          <div className="flex items-center gap-3 tabular-nums">
-            <span className={`font-semibold ${theme === 'wine' ? 'text-white' : 'text-[#5B1728]'}`}>
+          <div className="flex items-center gap-2.5 tabular-nums">
+            <span
+              className={`font-semibold px-2.5 py-0.5 rounded-full border ${
+                isDarkOrWine
+                  ? 'bg-[#F7EDDB]/10 border-[#F7EDDB]/18 text-[#F7EDDB]'
+                  : 'bg-[#F4ECEE] border-[#E4CDD2] text-[#5B1728]'
+              }`}
+            >
               {formatValue(activeCoord.point.value)}
             </span>
             {typeof activeCoord.point.secondaryValue === 'number' && formatSecondary && (
-              <span className={theme === 'wine' ? 'text-white/70' : 'text-[#6B6B6B]'}>
-                · {formatSecondary(activeCoord.point.secondaryValue)}
+              <span className={isDarkOrWine ? 'text-[#A89A9E]' : 'text-[#6B6B6B]'}>
+                {formatSecondary(activeCoord.point.secondaryValue)}
               </span>
             )}
           </div>
@@ -107,6 +119,20 @@ export function AreaTrendChart({
         role="img"
         aria-label="Gráfico de evolução"
       >
+        <defs>
+          <linearGradient id={`pedi-area-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={strokeColor} stopOpacity={isDarkOrWine ? '0.24' : '0.16'} />
+            <stop offset="100%" stopColor={strokeColor} stopOpacity="0.0" />
+          </linearGradient>
+          <filter id={`pedi-glow-${uid}`} x="-15%" y="-30%" width="130%" height="160%">
+            <feGaussianBlur stdDeviation="2.4" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
         {[0, 0.5, 1].map((step) => {
           const y = padTop + plotH - step * plotH;
           return (
@@ -117,14 +143,21 @@ export function AreaTrendChart({
               x2={width - padX}
               y2={y}
               stroke={gridColor}
-              strokeDasharray={step === 0 ? undefined : '4 4'}
+              strokeDasharray={step === 0 ? undefined : '4 5'}
               strokeWidth="1"
             />
           );
         })}
 
-        {areaPath && <path d={areaPath} fill={fillColor} />}
-        <path d={linePath} fill="none" stroke={strokeColor} strokeWidth="2.5" strokeLinecap="round" />
+        {areaPath && <path d={areaPath} fill={`url(#pedi-area-${uid})`} />}
+        <path
+          d={linePath}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          filter={isDarkOrWine ? `url(#pedi-glow-${uid})` : undefined}
+        />
 
         {coords.map((c, idx) => {
           const isActive = idx === activeIndex;
@@ -148,14 +181,15 @@ export function AreaTrendChart({
                   x2={c.x}
                   y2={baselineY}
                   stroke={strokeColor}
-                  strokeOpacity="0.24"
+                  strokeOpacity="0.28"
+                  strokeDasharray="3 3"
                   strokeWidth="1"
                 />
               )}
               <circle
                 cx={c.x}
                 cy={c.y}
-                r={isActive ? 5.5 : 3.5}
+                r={isActive ? 5.2 : 3.2}
                 fill={isActive ? strokeColor : dotBg}
                 stroke={strokeColor}
                 strokeWidth="2"
@@ -164,7 +198,7 @@ export function AreaTrendChart({
                 x={c.x}
                 y={height - 8}
                 textAnchor="middle"
-                fill={labelColor}
+                fill={isActive && isDarkOrWine ? '#F7EDDB' : labelColor}
                 fontSize="11"
                 fontWeight={isActive ? '600' : '400'}
               >
@@ -179,47 +213,53 @@ export function AreaTrendChart({
 }
 
 /**
- * Gráfico de Barras Verticais moderno na paleta Bordô/Vinho do PedeAí.
+ * Gráfico de Barras Verticais translúcido na paleta Bordô/Creme do Pedi.
  */
 export function BarMetricChart({
   data,
   formatValue = (v) => String(v),
-  theme = 'light',
-  height = 180,
+  theme = 'dark',
+  height = 188,
 }: {
   data: ChartPoint[];
   formatValue?: (val: number) => string;
-  theme?: 'light' | 'wine';
+  theme?: 'light' | 'wine' | 'dark';
   height?: number;
 }) {
   const maxVal = Math.max(1, ...data.map((d) => d.value));
+  const isDarkOrWine = theme === 'wine' || theme === 'dark';
 
   return (
     <div className="flex flex-col justify-end" style={{ minHeight: height }}>
-      <div className="grid gap-2.5 items-end" style={{ gridTemplateColumns: `repeat(${Math.max(1, data.length)}, minmax(0, 1fr))`, height: height - 28 }}>
+      <div
+        className="grid gap-2.5 items-end"
+        style={{
+          gridTemplateColumns: `repeat(${Math.max(1, data.length)}, minmax(0, 1fr))`,
+          height: height - 28,
+        }}
+      >
         {data.map((item, idx) => {
           const pct = item.value === 0 ? 4 : Math.max(10, Math.round((item.value / maxVal) * 100));
           const isLast = idx === data.length - 1;
-          const barColor =
-            theme === 'wine'
-              ? isLast
-                ? 'bg-white'
-                : 'bg-white/35 hover:bg-white/60'
-              : isLast
-                ? 'bg-[#5B1728]'
-                : 'bg-[#702C3B]/30 hover:bg-[#702C3B]/65';
+          const barStyle = isDarkOrWine
+            ? isLast
+              ? 'bg-[#F7EDDB]/85 border border-[#F7EDDB]/50 shadow-[0_0_16px_rgba(247,237,219,0.18)]'
+              : 'bg-[#A64860]/40 hover:bg-[#C66A80]/65 border border-[#F7EDDB]/14'
+            : isLast
+              ? 'bg-[#5B1728]'
+              : 'bg-[#702C3B]/30 hover:bg-[#702C3B]/65';
           return (
             <div key={`${item.label}-${idx}`} className="h-full flex flex-col justify-end items-center gap-1.5 group">
               <span
                 className={`text-[10px] font-semibold tabular-nums opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap ${
-                  theme === 'wine' ? 'text-white' : 'text-[#5B1728]'
+                  isDarkOrWine ? 'text-[#F7EDDB]' : 'text-[#5B1728]'
                 }`}
               >
                 {formatValue(item.value)}
               </span>
               <div className="w-full flex items-end justify-center h-full">
                 <div
-                  className={`w-full max-w-[36px] rounded-t-lg transition-all duration-300 ${barColor}`}
+                  className={`w-full max-w-[38px] rounded-t-xl transition-all duration-300 ${barStyle}`}
                   style={{ height: `${pct}%` }}
                   title={`${item.label}: ${formatValue(item.value)}`}
                 />
@@ -229,14 +269,16 @@ export function BarMetricChart({
         })}
       </div>
       <div
-        className={`grid gap-2.5 pt-2.5 border-t ${theme === 'wine' ? 'border-white/15' : 'border-[#E5E3DF]'}`}
+        className={`grid gap-2.5 pt-2.5 border-t ${
+          isDarkOrWine ? 'border-[#F7EDDB]/10' : 'border-[#E5E3DF]'
+        }`}
         style={{ gridTemplateColumns: `repeat(${Math.max(1, data.length)}, minmax(0, 1fr))` }}
       >
         {data.map((item, idx) => (
           <span
             key={`${item.label}-lbl-${idx}`}
             className={`text-[11px] text-center truncate tabular-nums ${
-              theme === 'wine' ? 'text-white/70' : 'text-[#6B6B6B]'
+              isDarkOrWine ? 'text-[#A89A9E]' : 'text-[#6B6B6B]'
             }`}
           >
             {item.label}
@@ -258,7 +300,13 @@ export function HorizontalDistributionChart({
   formatValue: (val: number) => string;
 }) {
   const total = Math.max(1, items.reduce((acc, item) => acc + item.value, 0));
-  const tones = ['bg-[#3D0D1B]', 'bg-[#5B1728]', 'bg-[#702C3B]', 'bg-[#8F4B5B]', 'bg-[#B5838F]'];
+  const tones = [
+    'bg-[#F2D7BF]',
+    'bg-[#C26A80]',
+    'bg-[#963E55]',
+    'bg-[#702C3B]',
+    'bg-[#5B1728]',
+  ];
 
   if (items.length === 0) {
     return <p className="text-xs text-[#6B6B6B] py-6 text-center">Nenhum movimento registrado neste período.</p>;
