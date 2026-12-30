@@ -194,6 +194,9 @@ export function resolveProductImage(productName?: string | null, explicitUrl?: s
     return explicitUrl;
   }
   const n = (productName || '').toLowerCase();
+  if (n.includes('batata') || n.includes('frita') || n.includes('porç') || n.includes('porc')) {
+    return '/assets/food/batata-rustica.jpg';
+  }
   if (n.includes('smash') || n.includes('duplo')) return '/assets/food/duplo-smash.jpg';
   if (n.includes('pizza') || n.includes('calabresa') || n.includes('margherita')) return '/assets/food/pizza-artesanal.jpg';
   if (n.includes('massa') || n.includes('rigatoni') || n.includes('macarr') || n.includes('risoto') || n.includes('prato')) {
