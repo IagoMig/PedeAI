@@ -250,8 +250,9 @@ export function CatalogPage() {
   }
 
   return (
-    <div>
+    <div className="animate-fade-up">
       <PageHeader
+        eyebrow="Catálogo Digital"
         title="Cardápio e Produtos"
         description="Gerencie categorias, produtos, adicionais e importação assistida por PDF."
         actions={
@@ -276,7 +277,7 @@ export function CatalogPage() {
 
       {tab === 'modifiers' && (
         <div className="space-y-4">
-          <div className="bg-white border border-[#E5E3DF] rounded-xl divide-y divide-[#E5E3DF]">
+          <div className="glass-panel divide-y divide-[#E5E3DF] overflow-hidden">
             {(data.modifierGroups || []).length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <p className="text-sm text-[#6B6B6B]">
@@ -321,7 +322,7 @@ export function CatalogPage() {
       )}
 
       {tab === 'products' && (
-        <div className="bg-white border border-[#E5E3DF] rounded-xl overflow-x-auto">
+        <div className="glass-panel overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-[#E5E3DF] bg-[#FAF9F7] text-left text-xs text-[#6B6B6B]">
@@ -399,7 +400,7 @@ export function CatalogPage() {
       )}
 
       {tab === 'categories' && (
-        <div className="bg-white border border-[#E5E3DF] rounded-xl divide-y divide-[#E5E3DF]">
+        <div className="glass-panel divide-y divide-[#E5E3DF] overflow-hidden">
           {data.categories.length === 0 ? (
             <p className="p-8 text-center text-sm text-[#6B6B6B]">Nenhuma categoria cadastrada.</p>
           ) : (
@@ -418,7 +419,7 @@ export function CatalogPage() {
 
       {tab === 'importar' && (
         <div className="space-y-6">
-          <form onSubmit={runImport} className="bg-white border border-[#E5E3DF] rounded-xl p-6 space-y-4">
+          <form onSubmit={runImport} className="glass-panel p-6 space-y-4">
             <div>
               <h2 className="text-base font-semibold text-[#252525]">Importação inteligente de cardápio</h2>
               <p className="text-xs text-[#6B6B6B] mt-0.5">
@@ -447,7 +448,7 @@ export function CatalogPage() {
           </form>
 
           {reviewJob && (
-            <div className="bg-white border border-[#702C3B]/40 rounded-xl p-6 space-y-4">
+            <div className="glass-wine-hero p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="text-base font-semibold text-[#252525]">Revisão obrigatória antes da publicação</h3>

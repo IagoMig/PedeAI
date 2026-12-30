@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../../lib/api';
 import { formatBRL } from '../../../shared/utils';
-import { BarMetricChart, Button, Field, Input, PageHeader, useToast } from '../../design-system';
+import { BarMetricChart, Button, Field, GlassSkeleton, Input, PageHeader, useToast } from '../../design-system';
 
 export function MinhaEconomiaPage() {
   const { toast } = useToast();
@@ -33,7 +33,7 @@ export function MinhaEconomiaPage() {
     load(period);
   }
 
-  if (!data) return <div className="py-12 text-sm text-[#6B6B6B]">Calculando estimativa...</div>;
+  if (!data) return <GlassSkeleton rows={3} cards={3} />;
 
   const historyBars = [...(data.history || [])]
     .reverse()
@@ -50,8 +50,8 @@ export function MinhaEconomiaPage() {
         description="Estimativa transparente das comissões de marketplaces preservadas nas vendas pelos seus canais próprios."
       />
 
-      {/* Seletor limpo de período */}
-      <div className="inline-flex flex-wrap gap-1 bg-white border border-[#E5E3DF] rounded-xl p-1.5 text-xs">
+      {/* Seletor limpo de período em vidro recuado */}
+      <div className="inline-flex flex-wrap gap-1 glass-inset p-1.5 text-xs">
         {[
           ['today', 'Hoje'],
           ['week', 'Semana'],

@@ -263,8 +263,9 @@ export function DeliveryPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-fade-up">
       <PageHeader
+        eyebrow="Logística & Entregas"
         title="Delivery e Bairros"
         description="Digite sua cidade abaixo para puxar todos os bairros automaticamente."
         actions={

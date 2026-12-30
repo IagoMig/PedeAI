@@ -1,5 +1,19 @@
-import React, { useEffect, useState } from 'react';
-import { Printer, Search, Plus, Clock, AlertTriangle, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Printer,
+  Search,
+  Plus,
+  Clock,
+  AlertTriangle,
+  Trash2,
+  Truck,
+  Store,
+  UtensilsCrossed,
+  LayoutGrid,
+  Columns3,
+  ChevronRight,
+  CheckCircle2,
+} from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatBRL, formatDateTimeBR, formatTimeAgoMinutes } from '../../../shared/utils';
 import {
@@ -15,7 +29,6 @@ import {
   Modal,
   RestaurantLogo,
   Select,
-  Tabs,
   useToast,
   resolveProductImage,
 } from '../../design-system';
@@ -23,7 +36,7 @@ import {
 const NEXT_STATUS: Record<string, { status: string; label: string } | null> = {
   new: { status: 'confirmed', label: 'Confirmar' },
   confirmed: { status: 'preparing', label: 'Preparar' },
-  preparing: { status: 'ready', label: 'Pronto' },
+  preparing: { status: 'ready', label: 'Marcar pronto' },
   ready: { status: 'out_for_delivery', label: 'Despachar' },
   out_for_delivery: { status: 'delivered', label: 'Concluir' },
   delivered: null,
@@ -31,22 +44,41 @@ const NEXT_STATUS: Record<string, { status: string; label: string } | null> = {
   cancelled: null,
 };
 
-function getStatusPillStyle(status: string) {
+function getStatusBadgeStyle(status: string) {
   switch (status) {
     case 'new':
-      return 'bg-[#5B1728] text-white';
+      return 'bg-[#6B1A30] text-[#F7EDDB] border-[#F7EDDB]/25';
     case 'confirmed':
-      return 'bg-[#F4ECEE] text-[#5B1728]';
+      return 'bg-[#702C3B]/30 text-[#F2D7BF] border-[#F2D7BF]/22';
     case 'preparing':
-      return 'bg-[#FDF4E7] text-[#9A5B13]';
+      return 'bg-[#9A5B13]/25 text-[#F5CA82] border-[#F5CA82]/25';
     case 'ready':
     case 'delivered':
     case 'picked_up':
-      return 'bg-[#ECF6F0] text-[#1F6E4A]';
+      return 'bg-[#1F6E4A]/25 text-[#84E1B1] border-[#84E1B1]/25';
+    case 'out_for_delivery':
+      return 'bg-[#F7EDDB]/12 text-[#F7EDDB] border-[#F7EDDB]/22';
     case 'cancelled':
-      return 'bg-[#FDEEEF] text-[#9B2226]';
+      return 'bg-[#9B2226]/25 text-[#F59AA0] border-[#F59AA0]/25';
     default:
-      return 'bg-[#F2F0EC] text-[#252525]';
+      return 'bg-[#F7EDDB]/8 text-[#F6F1EC] border-[#F7EDDB]/12';
+  }
+}
+
+function getModalityInfo(fulfillmentType: string) {
+  switch (fulfillmentType) {
+    case 'delivery':
+      return { label: 'Delivery', icon: Truck, tone: 'bg-[#6B1A30]/32 text-[#F2D7BF] border-[#F2D7BF]/18' };
+    case 'pickup':
+      return { label: 'Retirada', icon: Store, tone: 'bg-[#F7EDDB]/10 text-[#F7EDDB] border-[#F7EDDB]/15' };
+    case 'dine_in':
+      return { label: 'Mesa', icon: UtensilsCrossed, tone: 'bg-[#1F6E4A]/22 text-[#84E1B1] border-[#84E1B1]/22' };
+    default:
+      return {
+        label: FULFILLMENT_LABELS[fulfillmentType] || fulfillmentType,
+        icon: Store,
+        tone: 'bg-[#F7EDDB]/8 text-[#ACA0A4] border-[#F7EDDB]/12',
+      };
   }
 }
 
@@ -58,13 +90,23 @@ function formatClockTime(iso: string): string {
   }
 }
 
+const KANBAN_COLUMNS = [
+  { id: 'incoming', label: 'Novos e Confirmados', statuses: ['new', 'confirmed'] },
+  { id: 'preparing', label: 'Em preparo', statuses: ['preparing'] },
+  { id: 'ready', label: 'Prontos', statuses: ['ready'] },
+  { id: 'out_for_delivery', label: 'Em entrega', statuses: ['out_for_delivery'] },
+];
+
 export function OrdersPage() {
   const { toast } = useToast();
   const [restaurant, setRestaurant] = useState<any>(null);
   const [orders, setOrders] = useState<any[]>([]);
   const [statusTab, setStatusTab] = useState('active');
+  const [modalityFilter, setModalityFilter] = useState<'all' | 'delivery' | 'pickup' | 'dine_in'>('all');
   const [channel, setChannel] = useState('all');
   const [search, setSearch] = useState('');
+  const [viewMode, setViewMode] = useState<'grid' | 'board'>('grid');
+  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
 
   // Modal de Comanda / Impressão (SEM fotos de produtos!)
   const [comandaOrder, setComandaOrder] = useState<any>(null);
@@ -87,9 +129,10 @@ export function OrdersPage() {
   const [manualItems, setManualItems] = useState<Array<{ productId: string; quantity: number }>>([]);
 
   const load = () => {
-    const qs = new URLSearchParams({ status: statusTab, channel, search });
+    const queryStatus = viewMode === 'board' ? 'active' : statusTab;
+    const qs = new URLSearchParams({ status: queryStatus, channel, search });
     apiFetch<{ orders: any[] }>(`/api/v1/tenant/orders?${qs.toString()}`)
-      .then((d) => setOrders(d.orders))
+      .then((d) => setOrders(d.orders || []))
       .catch(() => undefined);
   };
 
@@ -110,21 +153,24 @@ export function OrdersPage() {
 
   useEffect(() => {
     load();
-  }, [statusTab, channel]);
+  }, [statusTab, channel, viewMode]);
 
   useEffect(() => {
     const id = setInterval(load, 10000);
     return () => clearInterval(id);
-  }, [statusTab, channel, search]);
+  }, [statusTab, channel, search, viewMode]);
 
   async function advanceStatus(orderId: string, status: string) {
+    setBusyOrderId(orderId);
     try {
       await apiFetch(`/api/v1/tenant/orders/${orderId}/status`, { method: 'PATCH', json: { status } });
-      toast(`Status alterado para ${ORDER_STATUS_LABELS[status]}.`, 'success');
+      toast(`Pedido atualizado para ${ORDER_STATUS_LABELS[status]}.`, 'success');
       load();
       if (comandaOrder?.id === orderId) setComandaOrder(null);
     } catch (err: any) {
       toast(err.message, 'error');
+    } finally {
+      setBusyOrderId(null);
     }
   }
 
@@ -215,63 +261,321 @@ export function OrdersPage() {
     }
   }
 
+  const visibleOrders = useMemo(() => {
+    return orders.filter((o) => {
+      if (modalityFilter !== 'all' && o.fulfillment_type !== modalityFilter) return false;
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const hay = `${o.order_number} ${o.customer_name || ''} ${o.neighborhood || ''} ${o.table_name || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [orders, modalityFilter, search]);
+
+  const stageCounts = useMemo(() => {
+    const counts = { incoming: 0, preparing: 0, ready: 0, out_for_delivery: 0 };
+    for (const o of visibleOrders) {
+      if (o.status === 'new' || o.status === 'confirmed') counts.incoming += 1;
+      else if (o.status === 'preparing') counts.preparing += 1;
+      else if (o.status === 'ready') counts.ready += 1;
+      else if (o.status === 'out_for_delivery') counts.out_for_delivery += 1;
+    }
+    return counts;
+  }, [visibleOrders]);
+
   const restName = restaurant?.name || 'Restaurante';
-  const restInitial = restName.slice(0, 1).toUpperCase();
+
+  function renderOrderCard(o: any) {
+    const mins = formatTimeAgoMinutes(o.created_at);
+    const isLate = ['new', 'confirmed', 'preparing'].includes(o.status) && mins >= 35;
+    const next =
+      o.fulfillment_type === 'pickup' && o.status === 'ready'
+        ? { status: 'picked_up', label: 'Retirado' }
+        : o.fulfillment_type === 'dine_in' && o.status === 'ready'
+          ? { status: 'delivered', label: 'Entregue' }
+          : NEXT_STATUS[o.status];
+    const items: any[] = Array.isArray(o.items) ? o.items : [];
+    const modality = getModalityInfo(o.fulfillment_type);
+    const ModIcon = modality.icon;
+    const isBusy = busyOrderId === o.id;
+
+    return (
+      <article
+        key={o.id}
+        className={`glass-panel overflow-hidden flex flex-col justify-between transition-all ${
+          isLate ? 'border-[#F59AA0]/40' : 'hover:border-[#F7EDDB]/18'
+        }`}
+      >
+        <div>
+          {/* Cabeçalho do Pedido */}
+          <div className="px-4 py-3.5 bg-[#0D0A0C]/45 border-b border-[#F7EDDB]/8 flex items-start justify-between gap-2">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-display text-lg font-extrabold tabular-nums text-[#F7EDDB]">
+                  #{o.order_number}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${modality.tone}`}
+                >
+                  <ModIcon className="h-3 w-3 shrink-0" />
+                  {modality.label}
+                </span>
+              </div>
+              <p className="text-[11px] text-[#ACA0A4] flex items-center gap-1.5 tabular-nums">
+                <span>{formatClockTime(o.created_at)}</span>
+                <span>·</span>
+                <span className={isLate ? 'text-[#F59AA0] font-bold inline-flex items-center gap-1' : 'inline-flex items-center gap-1'}>
+                  {isLate ? <AlertTriangle className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                  {mins} min
+                </span>
+                <span>·</span>
+                <span className="truncate">{ORDER_CHANNEL_LABELS[o.channel] || o.channel}</span>
+              </p>
+            </div>
+
+            <span
+              className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${getStatusBadgeStyle(o.status)}`}
+            >
+              {ORDER_STATUS_LABELS[o.status] || o.status}
+            </span>
+          </div>
+
+          {/* Cliente e Destino */}
+          <div className="px-4 py-3 border-b border-[#F7EDDB]/8 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-[#F6F1EC] truncate">{o.customer_name}</p>
+              <p className="text-xs text-[#ACA0A4] truncate mt-0.5">
+                {o.table_name
+                  ? o.table_name
+                  : o.neighborhood
+                    ? o.neighborhood
+                    : FULFILLMENT_LABELS[o.fulfillment_type] || o.fulfillment_type}
+                {` · ${PAYMENT_METHOD_LABELS[o.payment_method] || o.payment_method}`}
+              </p>
+            </div>
+          </div>
+
+          {/* Itens do Pedido */}
+          <div className="px-4 py-3 divide-y divide-[#F7EDDB]/6">
+            {items.map((item: any, idx: number) => (
+              <div key={item.id || idx} className="py-2 first:pt-0 last:pb-0 flex items-start gap-3">
+                <img
+                  src={resolveProductImage(item.productName, item.productImageUrl)}
+                  alt={item.productName}
+                  className="h-10 w-10 rounded-xl object-cover border border-[#F7EDDB]/10 shrink-0 mt-0.5"
+                  loading="lazy"
+                />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-[#F6F1EC] leading-snug">
+                    <span className="text-[#F7EDDB] font-extrabold tabular-nums mr-1">
+                      {item.quantity}x
+                    </span>
+                    {item.productName}
+                  </p>
+                  {Array.isArray(item.modifiers) && item.modifiers.length > 0 && (
+                    <p className="text-xs text-[#ACA0A4] mt-0.5 leading-snug">
+                      + {item.modifiers.map((m: any) => m.modifierName).join(', ')}
+                    </p>
+                  )}
+                  {item.notes && (
+                    <p className="text-xs font-medium text-[#F5CA82] mt-0.5">Obs: {item.notes}</p>
+                  )}
+                </div>
+                <span className="text-xs font-bold tabular-nums text-[#F7EDDB] shrink-0 pt-0.5">
+                  {formatBRL(item.lineTotalCents)}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          {o.notes && (
+            <div className="mx-4 mb-3 px-3 py-2 rounded-xl bg-[#9A5B13]/18 border border-[#F5CA82]/20 text-xs text-[#F5CA82]">
+              <strong>Obs:</strong> {o.notes}
+            </div>
+          )}
+        </div>
+
+        {/* Rodapé: Total + Ações Rápidas */}
+        <div className="px-4 py-3 bg-[#0D0A0C]/45 border-t border-[#F7EDDB]/8 flex items-center justify-between gap-2">
+          <span className="font-display text-lg font-extrabold tabular-nums text-[#F7EDDB]">
+            {formatBRL(o.total_cents)}
+          </span>
+
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="wineGhost"
+              size="sm"
+              onClick={() => openComandaForPrint(o)}
+              title="Ver e imprimir comanda (sem fotos)"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Comanda</span>
+            </Button>
+            {next && (
+              <Button
+                size="sm"
+                disabled={isBusy}
+                onClick={() => advanceStatus(o.id, next.status)}
+              >
+                {isBusy ? '...' : next.label}
+                {!isBusy && <ChevronRight className="h-3.5 w-3.5" />}
+              </Button>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <div className="min-h-[calc(100vh-4rem)] text-[#F6F1EC] animate-fade-up">
-      {/* Topo em Vidro Bordô Translúcido */}
-      <div className="bg-[#2B0A15]/68 backdrop-blur-2xl border-b border-[#F7EDDB]/10">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <RestaurantLogo logoUrl={restaurant?.logo_url} name={restName} size="md" />
+      {/* Cabeçalho Operacional em Expo Glass */}
+      <div className="bg-[#161114]/88 backdrop-blur-xl border-b border-[#F7EDDB]/8 sticky top-16 z-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-4 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3.5">
+              <RestaurantLogo logoUrl={restaurant?.logo_url} name={restName} size="sm" />
               <div>
-                <h1 className="text-2xl font-extrabold tracking-tight text-[#F7EDDB]">{restName}</h1>
-                <p className="text-xs text-[#F7EDDB]/65">Pedidos do restaurante em tempo real</p>
+                <div className="flex items-center gap-2.5">
+                  <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#F7EDDB]">
+                    Pedidos
+                  </h1>
+                  <span className="rounded-full bg-[#6B1A30]/60 border border-[#F7EDDB]/18 px-2.5 py-0.5 text-xs font-bold tabular-nums text-[#F7EDDB]">
+                    {visibleOrders.length}
+                  </span>
+                </div>
+                <p className="text-xs text-[#ACA0A4]">
+                  {restName} · atualização automática em tempo real
+                </p>
               </div>
             </div>
 
-            <Button variant="inverse" size="md" onClick={() => setManualOpen(true)}>
-              <Plus className="h-4 w-4" /> Novo pedido
-            </Button>
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* Alternador Grade / Quadro Kanban (Desktop e Tablet) */}
+              <div className="hidden md:inline-flex items-center p-1 rounded-xl bg-[#0D0A0C]/75 border border-[#F7EDDB]/10">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grid')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                    viewMode === 'grid'
+                      ? 'bg-[#6B1A30] text-[#F7EDDB]'
+                      : 'text-[#ACA0A4] hover:text-[#F7EDDB]'
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" /> Grade
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('board')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                    viewMode === 'board'
+                      ? 'bg-[#6B1A30] text-[#F7EDDB]'
+                      : 'text-[#ACA0A4] hover:text-[#F7EDDB]'
+                  }`}
+                >
+                  <Columns3 className="h-3.5 w-3.5" /> Quadro
+                </button>
+              </div>
+
+              <Button variant="primary" size="md" onClick={() => setManualOpen(true)}>
+                <Plus className="h-4 w-4" /> Novo pedido
+              </Button>
+            </div>
           </div>
 
-          <div className="mt-5 pt-4 border-t border-[#F7EDDB]/10 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <Tabs
-              tone="wine"
-              tabs={[
-                { id: 'active', label: 'Em andamento' },
-                { id: 'confirmed', label: 'Confirmados' },
-                { id: 'preparing', label: 'Em preparo' },
-                { id: 'ready', label: 'Prontos' },
-                { id: 'out_for_delivery', label: 'Em rota' },
-                { id: 'all', label: 'Todos' },
-              ]}
-              active={statusTab}
-              onChange={setStatusTab}
-            />
+          {/* Filtros de Status, Modalidade e Busca */}
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pt-3 border-t border-[#F7EDDB]/8">
+            {/* Abas de Status (no modo Grade) ou resumo dos estágios (no modo Quadro) */}
+            {viewMode === 'grid' ? (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 wine-scrollbar">
+                {[
+                  { id: 'active', label: 'Em andamento' },
+                  { id: 'confirmed', label: 'Confirmados' },
+                  { id: 'preparing', label: 'Em preparo' },
+                  { id: 'ready', label: 'Prontos' },
+                  { id: 'out_for_delivery', label: 'Em entrega' },
+                  { id: 'delivered', label: 'Concluídos' },
+                  { id: 'all', label: 'Todos' },
+                ].map((t) => {
+                  const active = statusTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setStatusTab(t.id)}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#6B1A30] border-[#F7EDDB]/25 text-[#F7EDDB]'
+                          : 'bg-[#1D171A] border-[#F7EDDB]/10 text-[#ACA0A4] hover:text-[#F7EDDB] hover:border-[#F7EDDB]/18'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 flex-wrap text-xs">
+                <span className="rounded-full bg-[#1D171A] border border-[#F7EDDB]/10 px-3 py-1 text-[#F7EDDB] tabular-nums">
+                  Novos/Conf.: <strong>{stageCounts.incoming}</strong>
+                </span>
+                <span className="rounded-full bg-[#9A5B13]/20 border border-[#F5CA82]/20 px-3 py-1 text-[#F5CA82] tabular-nums">
+                  Preparo: <strong>{stageCounts.preparing}</strong>
+                </span>
+                <span className="rounded-full bg-[#1F6E4A]/20 border border-[#84E1B1]/20 px-3 py-1 text-[#84E1B1] tabular-nums">
+                  Prontos: <strong>{stageCounts.ready}</strong>
+                </span>
+                <span className="rounded-full bg-[#F7EDDB]/10 border border-[#F7EDDB]/15 px-3 py-1 text-[#F7EDDB] tabular-nums">
+                  Em entrega: <strong>{stageCounts.out_for_delivery}</strong>
+                </span>
+              </div>
+            )}
 
-            <div className="flex flex-col sm:flex-row gap-2 lg:w-96">
-              <div className="relative flex-1">
-                <Search className="h-4 w-4 text-[#F7EDDB]/55 absolute left-3 top-2.5" />
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              {/* Filtro rápido de modalidade */}
+              <div className="inline-flex items-center p-0.5 rounded-xl bg-[#0D0A0C]/75 border border-[#F7EDDB]/10">
+                {[
+                  { id: 'all', label: 'Todos' },
+                  { id: 'delivery', label: 'Delivery' },
+                  { id: 'pickup', label: 'Retirada' },
+                  { id: 'dine_in', label: 'Mesa' },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setModalityFilter(m.id as any)}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
+                      modalityFilter === m.id
+                        ? 'bg-[#6B1A30] text-[#F7EDDB]'
+                        : 'text-[#ACA0A4] hover:text-[#F7EDDB]'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative flex-1 sm:w-56">
+                <Search className="h-3.5 w-3.5 text-[#8A7D81] absolute left-3 top-2.5" />
                 <input
-                  className="w-full rounded-xl bg-black/25 border border-[#F7EDDB]/15 pl-9 pr-3 py-2 text-sm text-[#F7EDDB] placeholder:text-[#F7EDDB]/45 focus:bg-black/35 focus:border-[#F7EDDB]/30 focus:outline-none transition-colors"
-                  placeholder="Buscar pedido ou cliente..."
+                  className="w-full rounded-xl bg-[#0D0A0C]/75 border border-[#F7EDDB]/12 pl-8 pr-3 py-1.5 text-xs text-[#F6F1EC] placeholder:text-[#8A7D81] focus:border-[#F7EDDB]/28 focus:outline-none"
+                  placeholder="Buscar #pedido, cliente..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && load()}
                 />
               </div>
+
               <select
                 value={channel}
                 onChange={(e) => setChannel(e.target.value)}
                 aria-label="Canal"
-                className="rounded-xl bg-black/25 border border-[#F7EDDB]/15 px-3 py-2 text-sm text-[#F7EDDB] focus:border-[#F7EDDB]/30 focus:outline-none cursor-pointer transition-colors"
+                className="rounded-xl bg-[#0D0A0C]/75 border border-[#F7EDDB]/12 px-3 py-1.5 text-xs text-[#F6F1EC] focus:border-[#F7EDDB]/28 focus:outline-none cursor-pointer"
               >
-                <option value="all" className="bg-[#1A1014] text-[#F6F1EC]">Todos os canais</option>
+                <option value="all" className="bg-[#1A1014]">Todos os canais</option>
                 {Object.entries(ORDER_CHANNEL_LABELS).map(([k, v]) => (
-                  <option key={k} value={k} className="bg-[#1A1014] text-[#F6F1EC]">
+                  <option key={k} value={k} className="bg-[#1A1014]">
                     {v}
                   </option>
                 ))}
@@ -281,135 +585,48 @@ export function OrdersPage() {
         </div>
       </div>
 
-      {/* Grade de Cards Translúcidos dos Pedidos */}
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-7">
-        {orders.length === 0 ? (
-          <div className="glass-panel p-12 text-center max-w-md mx-auto">
-            <h2 className="text-base font-bold text-[#F7EDDB]">Nenhum pedido neste momento</h2>
-            <p className="mt-1.5 text-sm text-[#ACA0A4]">
-              Novos pedidos aparecerão aqui automaticamente.
+      {/* Área Principal: Modo Quadro (Kanban) ou Grade */}
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6">
+        {visibleOrders.length === 0 ? (
+          <div className="glass-panel p-14 text-center max-w-md mx-auto space-y-2">
+            <div className="mx-auto h-11 w-11 rounded-2xl bg-[#6B1A30]/35 border border-[#F7EDDB]/15 flex items-center justify-center text-[#F7EDDB] mb-3">
+              <CheckCircle2 className="h-5 w-5" />
+            </div>
+            <h2 className="text-base font-bold text-[#F7EDDB]">Nenhum pedido neste filtro</h2>
+            <p className="text-xs text-[#ACA0A4]">
+              Novos pedidos do cardápio digital, WhatsApp ou mesas aparecerão aqui automaticamente.
             </p>
+          </div>
+        ) : viewMode === 'board' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 items-start">
+            {KANBAN_COLUMNS.map((col) => {
+              const colOrders = visibleOrders.filter((o) => col.statuses.includes(o.status));
+              return (
+                <section key={col.id} className="space-y-3">
+                  <div className="glass-card px-4 py-3 flex items-center justify-between">
+                    <h2 className="text-xs font-bold uppercase tracking-[0.12em] text-[#F7EDDB]">
+                      {col.label}
+                    </h2>
+                    <span className="rounded-full bg-[#6B1A30]/55 border border-[#F7EDDB]/18 px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#F7EDDB]">
+                      {colOrders.length}
+                    </span>
+                  </div>
+                  <div className="space-y-3.5">
+                    {colOrders.length === 0 ? (
+                      <div className="glass-inset py-8 px-4 text-center text-xs text-[#8A7D81]">
+                        Nenhum pedido nesta etapa
+                      </div>
+                    ) : (
+                      colOrders.map((o) => renderOrderCard(o))
+                    )}
+                  </div>
+                </section>
+              );
+            })}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {orders.map((o) => {
-              const mins = formatTimeAgoMinutes(o.created_at);
-              const isLate = ['new', 'confirmed', 'preparing'].includes(o.status) && mins >= 35;
-              const next =
-                o.fulfillment_type === 'pickup' && o.status === 'ready'
-                  ? { status: 'picked_up', label: 'Retirado' }
-                  : o.fulfillment_type === 'dine_in' && o.status === 'ready'
-                    ? { status: 'delivered', label: 'Entregue' }
-                    : NEXT_STATUS[o.status];
-              const items: any[] = Array.isArray(o.items) ? o.items : [];
-
-              return (
-                <article
-                  key={o.id}
-                  className="glass-panel glass-interactive overflow-hidden flex flex-col justify-between"
-                >
-                  <div>
-                    {/* Topo do pedido */}
-                    <div className="px-5 py-4 bg-black/20 border-b border-[#F7EDDB]/10 flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-display text-lg font-extrabold tabular-nums text-[#F7EDDB]">
-                            #{o.order_number}
-                          </span>
-                          <span className="text-xs font-medium text-[#ACA0A4]">
-                            {ORDER_CHANNEL_LABELS[o.channel] || o.channel}
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#ACA0A4] mt-0.5 flex items-center gap-1.5 tabular-nums">
-                          <span>{formatClockTime(o.created_at)}</span>
-                          <span>·</span>
-                          <span className={isLate ? 'text-[#F59AA0] font-bold inline-flex items-center gap-1' : ''}>
-                            {isLate ? <AlertTriangle className="h-3 w-3" /> : <Clock className="h-3 w-3 inline" />}{' '}
-                            {mins} min
-                          </span>
-                        </p>
-                      </div>
-
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs font-bold border border-white/10 ${getStatusPillStyle(o.status)}`}
-                      >
-                        {ORDER_STATUS_LABELS[o.status] || o.status}
-                      </span>
-                    </div>
-
-                    {/* Cliente */}
-                    <div className="px-5 py-3 border-b border-[#F7EDDB]/8">
-                      <p className="text-sm font-bold text-[#F6F1EC]">{o.customer_name}</p>
-                      <p className="text-xs text-[#ACA0A4] mt-0.5">
-                        {FULFILLMENT_LABELS[o.fulfillment_type] || o.fulfillment_type}
-                        {o.neighborhood ? ` · ${o.neighborhood}` : ''}
-                        {o.table_name ? ` · ${o.table_name}` : ''}
-                        {` · ${PAYMENT_METHOD_LABELS[o.payment_method] || o.payment_method}`}
-                      </p>
-                    </div>
-
-                    {/* Produtos com foto no card da tela */}
-                    <div className="px-5 py-3 divide-y divide-[#F7EDDB]/8">
-                      {items.map((item: any, idx: number) => (
-                        <div key={item.id || idx} className="py-2.5 first:pt-0 last:pb-0 flex items-center gap-3">
-                          <img
-                            src={resolveProductImage(item.productName, item.productImageUrl)}
-                            alt={item.productName}
-                            className="h-12 w-12 rounded-xl object-cover border border-[#F7EDDB]/12 shrink-0"
-                            loading="lazy"
-                          />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-semibold text-[#F6F1EC] truncate">
-                              <span className="text-[#F2D7BF] font-bold tabular-nums">{item.quantity}x</span> {item.productName}
-                            </p>
-                            {Array.isArray(item.modifiers) && item.modifiers.length > 0 && (
-                              <p className="text-xs text-[#ACA0A4] truncate">
-                                + {item.modifiers.map((m: any) => m.modifierName).join(', ')}
-                              </p>
-                            )}
-                            {item.notes && (
-                              <p className="text-xs font-medium text-[#F5CA82] truncate">Obs: {item.notes}</p>
-                            )}
-                          </div>
-                          <span className="text-xs font-bold tabular-nums text-[#F6F1EC]">
-                            {formatBRL(item.lineTotalCents)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-
-                    {o.notes && (
-                      <div className="mx-5 mb-3 px-3 py-2 rounded-xl bg-[#9A5B13]/20 border border-[#F5CA82]/20 text-xs text-[#F5CA82]">
-                        <strong>Obs:</strong> {o.notes}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Total + Ações */}
-                  <div className="px-5 py-3.5 bg-black/20 border-t border-[#F7EDDB]/10 flex items-center justify-between gap-2">
-                    <span className="font-display text-xl font-extrabold tabular-nums text-[#F7EDDB]">
-                      {formatBRL(o.total_cents)}
-                    </span>
-
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        variant="wineGhost"
-                        size="sm"
-                        onClick={() => openComandaForPrint(o)}
-                        title="Ver e imprimir comanda (sem fotos)"
-                      >
-                        <Printer className="h-3.5 w-3.5" /> Comanda
-                      </Button>
-                      {next && (
-                        <Button size="sm" onClick={() => advanceStatus(o.id, next.status)}>
-                          {next.label}
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+            {visibleOrders.map((o) => renderOrderCard(o))}
           </div>
         )}
       </div>
@@ -563,7 +780,7 @@ export function OrdersPage() {
         </div>
       </Modal>
 
-      {/* Modal novo pedido manual simples */}
+      {/* Modal novo pedido manual */}
       <Modal open={manualOpen} onClose={() => setManualOpen(false)} title="Novo pedido manual">
         <form onSubmit={createManualOrder} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -579,6 +796,17 @@ export function OrdersPage() {
                 value={manualForm.customerPhone}
                 onChange={(e) => setManualForm({ ...manualForm, customerPhone: e.target.value })}
               />
+            </Field>
+            <Field label="Modalidade">
+              <Select
+                value={manualForm.fulfillmentType}
+                onChange={(e) => setManualForm({ ...manualForm, fulfillmentType: e.target.value })}
+              >
+                <option value="pickup">Retirada</option>
+                <option value="delivery">Delivery</option>
+                <option value="dine_in">Mesa / Local</option>
+                <option value="counter">Balcão</option>
+              </Select>
             </Field>
             <Field label="Canal">
               <Select

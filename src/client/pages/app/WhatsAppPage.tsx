@@ -436,8 +436,9 @@ export function WhatsAppPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-fade-up">
       <PageHeader
+        eyebrow="Atendimento Inteligente"
         title="Atendimento · WhatsApp"
         description="Atendente virtual inteligente conectado ao cardápio, entregas, pagamentos, pedidos e KDS em tempo real."
         actions={
@@ -461,7 +462,7 @@ export function WhatsAppPage() {
       />
 
       {/* Faixa limpa de resumo operacional (sem cards aninhados) */}
-      <div className="bg-white border border-[#E5E3DF] rounded-2xl grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-[#E5E3DF]">
+      <div className="glass-panel grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-[#E5E3DF] overflow-hidden">
         <div className="p-4">
           <p className="text-xs text-[#6B6B6B]">Conexão WhatsApp</p>
           <div className="mt-1.5 flex items-center gap-2">
@@ -501,7 +502,7 @@ export function WhatsAppPage() {
 
       {/* ABA 1: CONEXÃO E STATUS */}
       {tab === 'overview' && (
-        <div className="bg-white border border-[#E5E3DF] rounded-2xl divide-y divide-[#E5E3DF]">
+        <div className="glass-panel divide-y divide-[#E5E3DF] overflow-hidden">
           <div className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2.5">
@@ -676,7 +677,7 @@ export function WhatsAppPage() {
 
       {/* ABA 2: CONVERSAS & ATENDIMENTO HUMANO */}
       {tab === 'inbox' && (
-        <div className="bg-white border border-[#E5E3DF] rounded-2xl overflow-hidden grid grid-cols-1 md:grid-cols-3 min-h-[540px]">
+        <div className="glass-panel overflow-hidden grid grid-cols-1 md:grid-cols-3 min-h-[540px]">
           <div className="border-r border-[#E5E3DF] flex flex-col">
             <div className="p-3 border-b border-[#E5E3DF] flex gap-1.5 bg-[#FAF9F7]">
               {(['all', 'human', 'bot', 'closed'] as const).map((f) => (
@@ -826,7 +827,7 @@ export function WhatsAppPage() {
         <div className="space-y-6">
           <form
             onSubmit={saveSettings}
-            className="bg-white border border-[#E5E3DF] rounded-2xl divide-y divide-[#E5E3DF]"
+            className="glass-panel divide-y divide-[#E5E3DF] overflow-hidden"
           >
             <div className="p-6 space-y-4">
               <div className="flex items-center justify-between">
@@ -1129,7 +1130,7 @@ export function WhatsAppPage() {
           </form>
 
           {/* Sinônimos dinâmicos de produtos */}
-          <div className="bg-white border border-[#E5E3DF] rounded-2xl p-6 space-y-4">
+          <div className="glass-panel p-6 space-y-4">
             <div>
               <h3 className="text-sm font-bold text-[#252525]">Sinônimos Dinâmicos de Produtos</h3>
               <p className="text-xs text-[#6B6B6B]">
@@ -1197,7 +1198,7 @@ export function WhatsAppPage() {
 
       {/* ABA 4: SIMULADOR DE TESTE */}
       {tab === 'simulator' && (
-        <div className="bg-white border border-[#E5E3DF] rounded-2xl overflow-hidden flex flex-col h-[560px]">
+        <div className="glass-panel overflow-hidden flex flex-col h-[560px]">
           <div className="px-5 py-3 border-b border-[#E5E3DF] bg-[#FAF9F7] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs">
               <Badge tone="bordo">MODO SIMULAÇÃO</Badge>

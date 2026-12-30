@@ -83,6 +83,8 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
 
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const sidebarCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [soundOn, setSoundOn] = useState(true);
   const [bellOpen, setBellOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -285,29 +287,87 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
     navigate('/login');
   }
 
+  function handleSidebarEnter() {
+    if (sidebarCloseTimerRef.current) {
+      clearTimeout(sidebarCloseTimerRef.current);
+      sidebarCloseTimerRef.current = null;
+    }
+    setSidebarExpanded(true);
+  }
+
+  function handleSidebarLeave() {
+    if (sidebarCloseTimerRef.current) {
+      clearTimeout(sidebarCloseTimerRef.current);
+    }
+    sidebarCloseTimerRef.current = setTimeout(() => {
+      setSidebarExpanded(false);
+    }, 220);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (sidebarCloseTimerRef.current) {
+        clearTimeout(sidebarCloseTimerRef.current);
+      }
+    };
+  }, []);
+
+  const userInitial = (user?.fullName || 'P').trim().slice(0, 1).toUpperCase();
+
   const sidebarContent = (
-    <div className="flex flex-col h-full glass-sidebar text-[#F7EDDB]">
-      {/* Logo Pedi preservada com espaço respirável */}
-      <div className="h-16 px-5 flex items-center justify-between border-b border-[#F7EDDB]/[0.08] shrink-0">
-        <Link to="/app" className="focus:outline-none inline-flex items-center transition-opacity hover:opacity-90">
-          <BrandMark dark size="md" />
-        </Link>
-        <button
-          onClick={() => setMobileOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg text-[#F7EDDB]/70 hover:text-[#F7EDDB] hover:bg-[#F7EDDB]/10 cursor-pointer transition-colors"
-          aria-label="Fechar menu"
+    <div
+      className={`flex flex-col h-full glass-sidebar text-[#F7EDDB] transition-[background-color,border-color,box-shadow] duration-300 ${
+        sidebarExpanded ? 'glass-sidebar-expanded' : ''
+      }`}
+    >
+      {/* Logo Pedi — versão compacta quando retraída, completa ao expandir */}
+      <div className="h-16 px-3.5 flex items-center justify-between border-b border-[#F7EDDB]/[0.08] shrink-0 overflow-hidden">
+        <Link
+          to="/app"
+          onClick={(e) => {
+            if (typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches && !sidebarExpanded) {
+              e.preventDefault();
+              setSidebarExpanded(true);
+            }
+          }}
+          className="focus:outline-none flex items-center justify-center w-full lg:justify-start transition-opacity hover:opacity-90"
+          title="Pedi"
         >
-          <X className="h-4 w-4" />
-        </button>
+          <div className="relative h-9 flex items-center">
+            <img
+              src="/assets/brand/pedi-logo.png"
+              alt="Pedi"
+              className={`object-contain transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                sidebarExpanded ? 'h-9 w-auto translate-x-1' : 'h-7 w-11 mx-auto'
+              }`}
+            />
+          </div>
+        </Link>
+        {sidebarExpanded && (
+          <button
+            type="button"
+            onClick={() => setSidebarExpanded(false)}
+            className="hidden lg:inline-flex [@media(hover:hover)]:hidden p-1.5 rounded-lg text-[#F7EDDB]/65 hover:text-[#F7EDDB] hover:bg-[#F7EDDB]/10 cursor-pointer shrink-0"
+            aria-label="Retrair menu"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
-      {/* Categorias e itens com efeito Liquid Glass iluminado no ativo */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-6 wine-scrollbar">
-        {visibleNavGroups.map((group) => (
+      {/* Categorias e itens com expansão suave de largura, opacidade e deslocamento */}
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 py-4 space-y-5 wine-scrollbar">
+        {visibleNavGroups.map((group, groupIdx) => (
           <div key={group.label}>
-            <p className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#F7EDDB]/40">
-              {group.label}
-            </p>
+            <div className="h-5 mb-1.5 flex items-center px-2.5">
+              {sidebarExpanded ? (
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#F7EDDB]/45 whitespace-nowrap transition-all duration-200 opacity-100 translate-x-0">
+                  {group.label}
+                </p>
+              ) : (
+                groupIdx > 0 && <span className="mx-auto block w-5 h-px bg-[#F7EDDB]/14" />
+              )}
+            </div>
             <div className="space-y-1">
               {group.items.map((item) => {
                 const isActive = item.exact
@@ -318,26 +378,44 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                   <Link
                     key={item.to}
                     to={item.to}
-                    onClick={() => setMobileOpen(false)}
-                    className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] transition-all duration-200 ${
+                    title={!sidebarExpanded ? item.label : undefined}
+                    onClick={() => {
+                      setMobileOpen(false);
+                      if (typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches) {
+                        setSidebarExpanded(false);
+                      }
+                    }}
+                    className={`group relative flex items-center h-10 rounded-xl border transition-all duration-200 ${
+                      sidebarExpanded ? 'px-3 gap-3 justify-start' : 'px-0 justify-center'
+                    } ${
                       isActive
                         ? 'glass-nav-active font-semibold'
-                        : 'border border-transparent text-[#F7EDDB]/72 hover:bg-[#F7EDDB]/[0.07] hover:text-[#F7EDDB] hover:border-[#F7EDDB]/[0.08]'
+                        : 'border-transparent text-[#F7EDDB]/70 hover:bg-[#F7EDDB]/[0.07] hover:border-[#F7EDDB]/[0.10] hover:text-[#F7EDDB]'
                     }`}
                   >
                     {isActive && (
                       <span
                         aria-hidden="true"
-                        className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-[3px] rounded-r-full bg-[#F7EDDB]"
+                        className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-[2.5px] rounded-r-full bg-[#F7EDDB]"
                       />
                     )}
                     <Icon
                       strokeWidth={isActive ? 2 : 1.75}
-                      className={`h-[17px] w-[17px] shrink-0 transition-colors ${
-                        isActive ? 'text-[#F7EDDB]' : 'text-[#F7EDDB]/55 group-hover:text-[#F7EDDB]/90'
+                      className={`h-[18px] w-[18px] shrink-0 transition-all duration-200 ${
+                        isActive
+                          ? 'text-[#F7EDDB]'
+                          : 'text-[#F7EDDB]/58 group-hover:text-[#F7EDDB] group-hover:scale-[1.06]'
                       }`}
                     />
-                    <span className="truncate">{item.label}</span>
+                    <span
+                      className={`text-[13.5px] whitespace-nowrap overflow-hidden transition-all duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        sidebarExpanded
+                          ? 'opacity-100 translate-x-0 max-w-[168px]'
+                          : 'opacity-0 -translate-x-2 max-w-0 pointer-events-none'
+                      }`}
+                    >
+                      {item.label}
+                    </span>
                   </Link>
                 );
               })}
@@ -346,32 +424,66 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         ))}
       </nav>
 
-      {/* Rodapé da sidebar em vidro recuado */}
-      <div className="border-t border-[#F7EDDB]/[0.08] p-3.5 shrink-0 space-y-2">
+      {/* Rodapé: Perfil do usuário, Página de pedidos e Sair */}
+      <div className="border-t border-[#F7EDDB]/[0.08] p-2.5 shrink-0 space-y-2 overflow-hidden">
         {user && (
-          <div className="px-3 py-2.5 rounded-xl bg-black/20 border border-[#F7EDDB]/[0.08]">
-            <p className="text-xs font-semibold text-[#F7EDDB] truncate">{user.fullName}</p>
-            <p className="text-[11px] text-[#F7EDDB]/55 truncate mt-0.5">
-              {user.activeRoleName || user.activeRoleSlug || 'Equipe'}
-            </p>
+          <div
+            title={!sidebarExpanded ? `${user.fullName} · ${user.activeRoleName || user.activeRoleSlug || 'Equipe'}` : undefined}
+            className={`flex items-center rounded-xl bg-black/22 border border-[#F7EDDB]/[0.08] transition-all duration-200 ${
+              sidebarExpanded ? 'px-2.5 py-2 gap-2.5' : 'p-1.5 justify-center'
+            }`}
+          >
+            <span className="h-7 w-7 rounded-lg bg-[#6B1A30]/65 border border-[#F7EDDB]/18 text-[11px] font-bold text-[#F7EDDB] flex items-center justify-center shrink-0">
+              {userInitial}
+            </span>
+            <div
+              className={`min-w-0 overflow-hidden transition-all duration-250 ${
+                sidebarExpanded ? 'opacity-100 max-w-[165px]' : 'opacity-0 max-w-0 pointer-events-none'
+              }`}
+            >
+              <p className="text-xs font-semibold text-[#F7EDDB] truncate">{user.fullName}</p>
+              <p className="text-[11px] text-[#F7EDDB]/55 truncate">
+                {user.activeRoleName || user.activeRoleSlug || 'Equipe'}
+              </p>
+            </div>
           </div>
         )}
+
         {activeTenant && (
           <Link
             to={`/${activeTenant.slug}`}
             target="_blank"
-            className="flex items-center justify-between px-3 py-2.5 text-xs font-semibold text-[#F7EDDB] bg-[#F7EDDB]/[0.10] hover:bg-[#F7EDDB]/[0.17] border border-[#F7EDDB]/[0.16] rounded-xl transition-all duration-200 shadow-[inset_0_1px_0_rgba(247,237,219,0.16)]"
+            title={!sidebarExpanded ? 'Ver página de pedidos' : undefined}
+            className={`flex items-center h-9 rounded-xl text-xs font-semibold text-[#F7EDDB] bg-[#F7EDDB]/[0.09] hover:bg-[#F7EDDB]/[0.16] border border-[#F7EDDB]/[0.15] transition-all duration-200 shadow-[inset_0_1px_0_rgba(247,237,219,0.16)] ${
+              sidebarExpanded ? 'px-3 justify-between gap-2' : 'justify-center px-0'
+            }`}
           >
-            <span className="truncate">Ver página de pedidos</span>
-            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#F7EDDB]/80" />
+            <span
+              className={`truncate whitespace-nowrap transition-all duration-250 ${
+                sidebarExpanded ? 'opacity-100 max-w-[165px]' : 'opacity-0 max-w-0 pointer-events-none'
+              }`}
+            >
+              Ver página de pedidos
+            </span>
+            <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#F7EDDB]/85" />
           </Link>
         )}
+
         <button
           onClick={handleLogout}
-          className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-[#F7EDDB]/60 hover:text-[#F7EDDB] rounded-xl hover:bg-[#F7EDDB]/[0.07] cursor-pointer transition-colors"
+          title={!sidebarExpanded ? 'Sair' : undefined}
+          className={`w-full flex items-center h-9 rounded-xl text-xs text-[#F7EDDB]/60 hover:text-[#F7EDDB] hover:bg-[#F7EDDB]/[0.07] cursor-pointer transition-all duration-200 ${
+            sidebarExpanded ? 'px-3 gap-2.5 justify-start' : 'justify-center px-0'
+          }`}
         >
           <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <span>Sair</span>
+          <span
+            className={`whitespace-nowrap overflow-hidden transition-all duration-250 ${
+              sidebarExpanded ? 'opacity-100 max-w-[120px]' : 'opacity-0 max-w-0 pointer-events-none'
+            }`}
+          >
+            Sair
+          </span>
         </button>
       </div>
     </div>
@@ -387,7 +499,19 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
             : 'bg-[#F7F5F2] text-[#252525]'
       }`}
     >
-      <aside className="hidden lg:block w-60 shrink-0 sticky top-0 h-screen z-30">{sidebarContent}</aside>
+      {/* Espaçador fixo de 72px no desktop para evitar qualquer reflow ao expandir a sidebar */}
+      <div className="hidden lg:block w-[72px] shrink-0" aria-hidden="true" />
+
+      {/* Sidebar flutuante com expansão automática por hover (e toque em tablets) */}
+      <aside
+        onMouseEnter={handleSidebarEnter}
+        onMouseLeave={handleSidebarLeave}
+        className={`hidden lg:block fixed top-0 left-0 bottom-0 z-40 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          sidebarExpanded ? 'w-[252px]' : 'w-[72px]'
+        }`}
+      >
+        {sidebarContent}
+      </aside>
 
       {/* Folha inferior de "Mais opções" no mobile */}
       {mobileOpen && (

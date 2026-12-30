@@ -156,8 +156,9 @@ export function SalaoPage() {
   const cartTotalCents = cart.reduce((sum, i) => sum + Number(i.product.price_cents || 0) * i.quantity, 0);
 
   return (
-    <div>
+    <div className="animate-fade-up">
       <PageHeader
+        eyebrow="Operação de Salão"
         title="Salão, Mesas e Comandas"
         description="Abra mesas, anote pedidos direto para a cozinha e acompanhe o salão em tempo real."
         actions={
@@ -179,15 +180,24 @@ export function SalaoPage() {
       {tab === 'tables' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {data.tables.map((t: any) => (
-            <div key={t.id} className="bg-white border border-[#E5E3DF] rounded-xl p-5 space-y-3">
-              <div className="flex items-start justify-between">
+            <div
+              key={t.id}
+              className={`p-5 space-y-3.5 transition-all ${
+                t.status === 'awaiting_payment'
+                  ? 'glass-cream-accent'
+                  : t.status === 'free'
+                    ? 'glass-card glass-interactive'
+                    : 'glass-panel glass-interactive'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-base font-semibold text-[#252525]">{t.name}</h3>
+                  <h3 className="text-base font-bold text-[#252525]">{t.name}</h3>
                   <p className="text-xs text-[#6B6B6B]">
                     Código {t.code} · {t.capacity} lugares
                   </p>
                   {t.opened_by_name && t.status !== 'free' && (
-                    <p className="text-[11px] font-medium text-[#702C3B] mt-0.5">
+                    <p className="text-[11px] font-semibold text-[#702C3B] mt-1">
                       Garçom: {t.opened_by_name}
                     </p>
                   )}
@@ -197,11 +207,11 @@ export function SalaoPage() {
                 </Badge>
               </div>
               {t.open_balance_cents > 0 && (
-                <p className="text-sm font-semibold tabular-nums text-[#702C3B]">
-                  Saldo: {formatBRL(t.open_balance_cents)}
+                <p className="font-display text-lg font-extrabold tabular-nums text-[#702C3B]">
+                  {formatBRL(t.open_balance_cents)}
                 </p>
               )}
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E5E3DF]">
+              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#E5E3DF]">
                 <Button variant="secondary" size="sm" onClick={() => showQr(t.id)}>
                   <QrCode className="h-3.5 w-3.5" /> QR
                 </Button>
@@ -221,17 +231,17 @@ export function SalaoPage() {
       )}
 
       {tab === 'tabs' && (
-        <div className="bg-white border border-[#E5E3DF] rounded-xl divide-y divide-[#E5E3DF]">
+        <div className="glass-panel divide-y divide-[#E5E3DF] overflow-hidden">
           {data.openTabs.length === 0 ? (
-            <p className="p-8 text-center text-sm text-[#6B6B6B]">Nenhuma comanda aberta no momento.</p>
+            <p className="p-10 text-center text-sm text-[#6B6B6B]">Nenhuma comanda aberta no momento.</p>
           ) : (
             data.openTabs.map((tb: any) => {
               const remaining = Math.max(0, tb.total_cents - tb.paid_cents);
               return (
-                <div key={tb.id} className="p-5 flex flex-wrap items-center justify-between gap-4">
+                <div key={tb.id} className="p-5 flex flex-wrap items-center justify-between gap-4 hover:bg-[#FAF9F7] transition-colors">
                   <div>
-                    <p className="text-sm font-semibold text-[#252525]">{tb.label}</p>
-                    <p className="text-xs text-[#6B6B6B]">
+                    <p className="text-sm font-bold text-[#252525]">{tb.label}</p>
+                    <p className="text-xs text-[#6B6B6B] mt-0.5 tabular-nums">
                       Total: {formatBRL(tb.total_cents)} · Pago: {formatBRL(tb.paid_cents)} · Restante:{' '}
                       <strong className="text-[#702C3B]">{formatBRL(remaining)}</strong>
                     </p>

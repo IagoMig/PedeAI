@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Plus, Check, Upload, ExternalLink } from 'lucide-react';
 import { apiFetch, playOrderAlertChime, playWaiterCallBell } from '../../lib/api';
 import { formatBRL, parseBRLToCents } from '../../../shared/utils';
-import { Badge, Button, Field, Input, Modal, PageHeader, RestaurantLogo, Select, useToast } from '../../design-system';
+import { Badge, Button, Field, GlassSkeleton, Input, Modal, PageHeader, RestaurantLogo, Select, useToast } from '../../design-system';
 
 export function TeamPage() {
   const { toast } = useToast();
@@ -32,8 +32,9 @@ export function TeamPage() {
   }
 
   return (
-    <div>
+    <div className="animate-fade-up">
       <PageHeader
+        eyebrow="Acessos & Permissões"
         title="Equipe"
         description="Adicione funcionários e defina o acesso de cada um."
         actions={
@@ -281,14 +282,15 @@ export function SubscriptionPage() {
     }
   }
 
-  if (!data) return <div className="py-12 text-sm text-[#6B6B6B]">Carregando plano...</div>;
+  if (!data) return <GlassSkeleton rows={3} cards={3} />;
 
   const currentSlug = data.subscription?.plan_slug;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-fade-up">
       <PageHeader
-        title="Assinatura"
+        eyebrow="Assinatura Pedi"
+        title="Plano Pro"
         description="Plano Pro liberado para o seu teste com WhatsApp e todas as funções ativas."
       />
 
@@ -496,11 +498,12 @@ export function SettingsPage() {
     }
   }
 
-  if (!form) return <div className="py-12 text-sm text-[#6B6B6B]">Carregando...</div>;
+  if (!form) return <GlassSkeleton rows={4} cards={0} />;
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-6 animate-fade-up">
       <PageHeader
+        eyebrow="Identidade & Operação"
         title="Minha Loja e Configurações"
         description="Personalize a logo, o banner do topo e os dados do restaurante."
         actions={

@@ -8,6 +8,7 @@ import {
   Badge,
   Button,
   Field,
+  GlassSkeleton,
   HorizontalDistributionChart,
   Input,
   Modal,
@@ -62,7 +63,7 @@ export function FinancePage() {
     load();
   }
 
-  if (!data) return <div className="py-12 text-sm text-[#6B6B6B]">Carregando financeiro...</div>;
+  if (!data) return <GlassSkeleton rows={4} cards={4} />;
   const s = data.summary;
 
   const revenueSeries = (data.dailySeries || []).map((d: any) => ({

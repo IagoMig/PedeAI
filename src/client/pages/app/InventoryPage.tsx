@@ -170,8 +170,9 @@ export function InventoryPage() {
   }
 
   return (
-    <div>
+    <div className="animate-fade-up">
       <PageHeader
+        eyebrow="Controle de Insumos"
         title="Estoque e Ficha Técnica"
         description="Ingredientes com baixa automática por ficha técnica. Estoque negativo é permitido para nunca travar pedidos."
         actions={
@@ -198,7 +199,7 @@ export function InventoryPage() {
       />
 
       {tab === 'ingredients' && (
-        <div className="bg-white border border-[#E5E3DF] rounded-xl overflow-x-auto">
+        <div className="glass-panel overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-[#E5E3DF] bg-[#FAF9F7] text-left text-xs text-[#6B6B6B]">
@@ -257,7 +258,7 @@ export function InventoryPage() {
       )}
 
       {tab === 'recipes' && (
-        <div className="bg-white border border-[#E5E3DF] rounded-xl divide-y divide-[#E5E3DF]">
+        <div className="glass-panel divide-y divide-[#E5E3DF] overflow-hidden">
           {data.recipes.length === 0 ? (
             <div className="p-10 text-center space-y-3">
               <p className="text-sm text-[#6B6B6B]">Nenhuma ficha técnica cadastrada ainda.</p>
@@ -330,7 +331,7 @@ export function InventoryPage() {
       )}
 
       {tab === 'products' && (
-        <div className="bg-white border border-[#E5E3DF] rounded-xl divide-y divide-[#E5E3DF]">
+        <div className="glass-panel divide-y divide-[#E5E3DF] overflow-hidden">
           {data.productStock.length === 0 ? (
             <p className="p-8 text-center text-sm text-[#6B6B6B]">Nenhum produto com controle de estoque ativo.</p>
           ) : (
@@ -347,7 +348,7 @@ export function InventoryPage() {
       )}
 
       {tab === 'movements' && (
-        <div className="bg-white border border-[#E5E3DF] rounded-xl divide-y divide-[#E5E3DF]">
+        <div className="glass-panel divide-y divide-[#E5E3DF] overflow-hidden">
           {data.movements.length === 0 ? (
             <p className="p-8 text-center text-sm text-[#6B6B6B]">Nenhuma movimentação registrada.</p>
           ) : (

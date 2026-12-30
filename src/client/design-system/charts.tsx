@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useState } from 'react';
 
 export interface ChartPoint {
   label: string;
@@ -36,7 +36,6 @@ export function AreaTrendChart({
   height?: number;
 }) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const uid = useId().replace(/:/g, '');
   const isDarkOrWine = theme === 'wine' || theme === 'dark';
 
   if (!data || data.length === 0) {
@@ -119,20 +118,6 @@ export function AreaTrendChart({
         role="img"
         aria-label="Gráfico de evolução"
       >
-        <defs>
-          <linearGradient id={`pedi-area-${uid}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={strokeColor} stopOpacity={isDarkOrWine ? '0.24' : '0.16'} />
-            <stop offset="100%" stopColor={strokeColor} stopOpacity="0.0" />
-          </linearGradient>
-          <filter id={`pedi-glow-${uid}`} x="-15%" y="-30%" width="130%" height="160%">
-            <feGaussianBlur stdDeviation="2.4" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
         {[0, 0.5, 1].map((step) => {
           const y = padTop + plotH - step * plotH;
           return (
@@ -149,14 +134,18 @@ export function AreaTrendChart({
           );
         })}
 
-        {areaPath && <path d={areaPath} fill={`url(#pedi-area-${uid})`} />}
+        {areaPath && (
+          <path
+            d={areaPath}
+            fill={isDarkOrWine ? 'rgba(232, 197, 176, 0.09)' : 'rgba(91, 23, 40, 0.08)'}
+          />
+        )}
         <path
           d={linePath}
           fill="none"
           stroke={strokeColor}
-          strokeWidth="2.4"
+          strokeWidth="2.3"
           strokeLinecap="round"
-          filter={isDarkOrWine ? `url(#pedi-glow-${uid})` : undefined}
         />
 
         {coords.map((c, idx) => {
@@ -243,8 +232,8 @@ export function BarMetricChart({
           const isLast = idx === data.length - 1;
           const barStyle = isDarkOrWine
             ? isLast
-              ? 'bg-[#F7EDDB]/85 border border-[#F7EDDB]/50 shadow-[0_0_16px_rgba(247,237,219,0.18)]'
-              : 'bg-[#A64860]/40 hover:bg-[#C66A80]/65 border border-[#F7EDDB]/14'
+              ? 'bg-[#F7EDDB]/85 border border-[#F7EDDB]/45'
+              : 'bg-[#A64860]/38 hover:bg-[#C66A80]/60 border border-[#F7EDDB]/14'
             : isLast
               ? 'bg-[#5B1728]'
               : 'bg-[#702C3B]/30 hover:bg-[#702C3B]/65';

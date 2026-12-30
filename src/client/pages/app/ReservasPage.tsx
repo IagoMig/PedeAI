@@ -37,8 +37,9 @@ export function ReservasPage() {
   }
 
   return (
-    <div>
+    <div className="animate-fade-up">
       <PageHeader
+        eyebrow="Atendimento Presencial"
         title="Reservas e Lista de Espera"
         description="Organize turnos, reservas antecipadas e fila presencial."
         actions={
@@ -58,15 +59,15 @@ export function ReservasPage() {
       />
 
       {tab === 'reservations' ? (
-        <div className="bg-white border border-[#E5E3DF] rounded-xl divide-y divide-[#E5E3DF]">
+        <div className="glass-panel divide-y divide-[#E5E3DF] overflow-hidden">
           {data.reservations.length === 0 ? (
-            <p className="p-8 text-center text-sm text-[#6B6B6B]">Nenhuma reserva cadastrada.</p>
+            <p className="p-10 text-center text-sm text-[#6B6B6B]">Nenhuma reserva cadastrada.</p>
           ) : (
             data.reservations.map((r: any) => (
-              <div key={r.id} className="p-4 flex items-center justify-between text-sm">
+              <div key={r.id} className="p-5 flex items-center justify-between text-sm hover:bg-[#FAF9F7] transition-colors">
                 <div>
-                  <p className="font-medium text-[#252525]">{r.customer_name} · {r.party_size} pessoas</p>
-                  <p className="text-xs text-[#6B6B6B]">{r.reservation_date} às {r.reservation_time} · {r.customer_phone}</p>
+                  <p className="font-semibold text-[#252525]">{r.customer_name} · {r.party_size} pessoas</p>
+                  <p className="text-xs text-[#6B6B6B] mt-0.5">{r.reservation_date} às {r.reservation_time} · {r.customer_phone}</p>
                 </div>
                 <Badge tone="bordo">{r.status}</Badge>
               </div>
@@ -74,15 +75,15 @@ export function ReservasPage() {
           )}
         </div>
       ) : (
-        <div className="bg-white border border-[#E5E3DF] rounded-xl divide-y divide-[#E5E3DF]">
+        <div className="glass-panel divide-y divide-[#E5E3DF] overflow-hidden">
           {data.waitlist.length === 0 ? (
-            <p className="p-8 text-center text-sm text-[#6B6B6B]">Fila de espera vazia.</p>
+            <p className="p-10 text-center text-sm text-[#6B6B6B]">Fila de espera vazia.</p>
           ) : (
             data.waitlist.map((w: any) => (
-              <div key={w.id} className="p-4 flex items-center justify-between text-sm">
+              <div key={w.id} className="p-5 flex items-center justify-between text-sm hover:bg-[#FAF9F7] transition-colors">
                 <div>
-                  <p className="font-medium text-[#252525]">#{w.position} · {w.customer_name} ({w.party_size}p)</p>
-                  <p className="text-xs text-[#6B6B6B]">Espera estimada: {w.estimated_wait_minutes} min · {w.customer_phone}</p>
+                  <p className="font-semibold text-[#252525]">#{w.position} · {w.customer_name} ({w.party_size}p)</p>
+                  <p className="text-xs text-[#6B6B6B] mt-0.5">Espera estimada: {w.estimated_wait_minutes} min · {w.customer_phone}</p>
                 </div>
                 <Badge>{w.status}</Badge>
               </div>

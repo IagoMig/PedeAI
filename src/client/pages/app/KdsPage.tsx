@@ -30,8 +30,9 @@ export function KdsPage() {
   }
 
   return (
-    <div>
+    <div className="animate-fade-up">
       <PageHeader
+        eyebrow="Produção em Tempo Real"
         title="KDS — Cozinha e Produção"
         description="Visualização legível à distância roteada automaticamente por setor."
         actions={

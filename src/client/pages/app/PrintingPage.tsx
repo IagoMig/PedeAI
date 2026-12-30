@@ -108,18 +108,19 @@ export function PrintingPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-fade-up">
       <PageHeader
+        eyebrow="Hardware & Produção"
         title="Impressão de Comandas"
-        description="Comandas térmicas 58mm e 80mm no tamanho exato da bobina (mesmo em PDF) com disparo automático ao chegar pedido."
+        description="Comandas térmicas 58mm e 80mm no tamanho exato da bobina com disparo automático ao chegar pedido."
         actions={
           <>
-            <label className="inline-flex items-center gap-2 rounded-xl border border-[#E5E3DF] bg-white px-3 py-2 text-xs font-semibold text-[#252525] cursor-pointer">
+            <label className="inline-flex items-center gap-2 rounded-xl glass-card px-3.5 py-2 text-xs font-semibold text-[#252525] cursor-pointer">
               <input
                 type="checkbox"
                 checked={autoPrint}
                 onChange={(e) => setAutoPrint(e.target.checked)}
-                className="accent-[#5B1728]"
+                className="accent-[#6B1A30]"
               />
               Impressão automática ao chegar pedido
             </label>
@@ -133,9 +134,9 @@ export function PrintingPage() {
         }
       />
 
-      <div className="surface-elevated p-4 text-xs text-[#6B6B6B] flex flex-wrap items-center justify-between gap-2">
+      <div className="glass-inset p-4 text-xs text-[#6B6B6B] flex flex-wrap items-center justify-between gap-2">
         <span>
-          <strong>Dica para sair direto sem a janela do Windows:</strong> abra o Chrome/Edge com{' '}
+          <strong className="text-[#252525]">Dica para sair direto sem a janela do Windows:</strong> abra o Chrome/Edge com{' '}
           <code className="px-1.5 py-0.5 rounded bg-[#FAF9F7] border border-[#E5E3DF] text-[#702C3B] font-mono">
             --kiosk-printing
           </code>{' '}
@@ -144,7 +145,7 @@ export function PrintingPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <section className="surface-elevated p-5 space-y-3">
+        <section className="glass-panel p-6 space-y-3">
           <h2 className="text-sm font-bold text-[#252525]">Conexão Windows (Print Bridge)</h2>
           {data.bridges.length === 0 ? (
             <p className="text-xs text-[#6B6B6B]">

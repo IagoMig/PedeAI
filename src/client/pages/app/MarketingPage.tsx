@@ -47,8 +47,9 @@ export function MarketingPage() {
   }
 
   return (
-    <div>
+    <div className="animate-fade-up">
       <PageHeader
+        eyebrow="Crescimento e Retenção"
         title="Cupons, Promoções e Fidelidade"
         description="Validação server-side contra abuso e campanhas estritamente restritas a clientes com consentimento."
         actions={
@@ -70,52 +71,60 @@ export function MarketingPage() {
       />
 
       {tab === 'coupons' && (
-        <div className="bg-white border border-[#E5E3DF] rounded-xl overflow-x-auto">
+        <div className="glass-panel overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-[#E5E3DF] bg-[#FAF9F7] text-left text-xs text-[#6B6B6B]">
-                <th className="py-3 px-4 font-medium">Código</th>
-                <th className="py-3 px-4 font-medium">Regra</th>
-                <th className="py-3 px-4 font-medium">Pedido mín.</th>
-                <th className="py-3 px-4 font-medium">Usos</th>
-                <th className="py-3 px-4 font-medium">Status</th>
+                <th className="py-3.5 px-5 font-semibold">Código</th>
+                <th className="py-3.5 px-4 font-semibold">Regra</th>
+                <th className="py-3.5 px-4 font-semibold">Pedido mín.</th>
+                <th className="py-3.5 px-4 font-semibold">Usos</th>
+                <th className="py-3.5 px-5 font-semibold">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E3DF]">
-              {data.coupons.map((c: any) => (
-                <tr key={c.id}>
-                  <td className="py-3 px-4 font-semibold text-[#702C3B]">{c.code}</td>
-                  <td className="py-3 px-4 text-xs">
-                    {c.discount_type === 'percent'
-                      ? `${c.discount_value}% off`
-                      : c.discount_type === 'free_delivery'
-                        ? 'Frete grátis'
-                        : formatBRL(c.discount_value)}
-                    {c.first_order_only ? ' · 1ª compra' : ''}
+              {data.coupons.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center text-sm text-[#6B6B6B]">
+                    Nenhum cupom cadastrado ainda.
                   </td>
-                  <td className="py-3 px-4 tabular-nums text-xs">{formatBRL(c.min_order_cents)}</td>
-                  <td className="py-3 px-4 tabular-nums text-xs">{c.usage_count}{c.global_limit ? `/${c.global_limit}` : ''}</td>
-                  <td className="py-3 px-4"><Badge tone={c.is_active ? 'success' : 'neutral'}>{c.is_active ? 'Ativo' : 'Inativo'}</Badge></td>
                 </tr>
-              ))}
+              ) : (
+                data.coupons.map((c: any) => (
+                  <tr key={c.id}>
+                    <td className="py-3.5 px-5 font-bold tracking-wide text-[#702C3B]">{c.code}</td>
+                    <td className="py-3.5 px-4 text-xs">
+                      {c.discount_type === 'percent'
+                        ? `${c.discount_value}% off`
+                        : c.discount_type === 'free_delivery'
+                          ? 'Frete grátis'
+                          : formatBRL(c.discount_value)}
+                      {c.first_order_only ? ' · 1ª compra' : ''}
+                    </td>
+                    <td className="py-3.5 px-4 tabular-nums text-xs">{formatBRL(c.min_order_cents)}</td>
+                    <td className="py-3.5 px-4 tabular-nums text-xs">{c.usage_count}{c.global_limit ? `/${c.global_limit}` : ''}</td>
+                    <td className="py-3.5 px-5"><Badge tone={c.is_active ? 'success' : 'neutral'}>{c.is_active ? 'Ativo' : 'Inativo'}</Badge></td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
       )}
 
       {tab === 'loyalty' && (
-        <div className="bg-white border border-[#E5E3DF] rounded-xl divide-y divide-[#E5E3DF]">
+        <div className="glass-panel divide-y divide-[#E5E3DF] overflow-hidden">
           {data.loyalty.length === 0 ? (
-            <p className="p-8 text-center text-sm text-[#6B6B6B]">Nenhuma conta de fidelidade acumulada ainda.</p>
+            <p className="p-10 text-center text-sm text-[#6B6B6B]">Nenhuma conta de fidelidade acumulada ainda.</p>
           ) : (
             data.loyalty.map((l: any) => (
-              <div key={l.id} className="p-4 flex items-center justify-between text-sm">
+              <div key={l.id} className="p-5 flex items-center justify-between text-sm hover:bg-[#FAF9F7] transition-colors">
                 <div>
-                  <p className="font-medium">{l.customer_name}</p>
-                  <p className="text-xs text-[#6B6B6B]">{l.customer_phone} · Nível {l.tier}</p>
+                  <p className="font-semibold text-[#252525]">{l.customer_name}</p>
+                  <p className="text-xs text-[#6B6B6B] mt-0.5">{l.customer_phone} · Nível {l.tier}</p>
                 </div>
                 <div className="text-right tabular-nums">
-                  <p className="font-semibold text-[#702C3B]">{l.points_balance} pts</p>
+                  <p className="font-bold text-[#702C3B]">{l.points_balance} pts</p>
                   {l.cashback_balance_cents > 0 && <p className="text-xs text-[#6B6B6B]">Cashback: {formatBRL(l.cashback_balance_cents)}</p>}
                 </div>
               </div>
@@ -125,15 +134,15 @@ export function MarketingPage() {
       )}
 
       {tab === 'campaigns' && (
-        <div className="bg-white border border-[#E5E3DF] rounded-xl divide-y divide-[#E5E3DF]">
+        <div className="glass-panel divide-y divide-[#E5E3DF] overflow-hidden">
           {data.campaigns.length === 0 ? (
-            <p className="p-8 text-center text-sm text-[#6B6B6B]">Nenhuma campanha criada.</p>
+            <p className="p-10 text-center text-sm text-[#6B6B6B]">Nenhuma campanha criada.</p>
           ) : (
             data.campaigns.map((c: any) => (
-              <div key={c.id} className="p-4 flex justify-between text-sm">
+              <div key={c.id} className="p-5 flex justify-between gap-4 text-sm hover:bg-[#FAF9F7] transition-colors">
                 <div>
-                  <p className="font-semibold">{c.name}</p>
-                  <p className="text-xs text-[#6B6B6B]">{c.message_template}</p>
+                  <p className="font-semibold text-[#252525]">{c.name}</p>
+                  <p className="text-xs text-[#6B6B6B] mt-0.5">{c.message_template}</p>
                 </div>
                 <Badge>{c.status}</Badge>
               </div>

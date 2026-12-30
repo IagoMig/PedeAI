@@ -31,6 +31,130 @@ export function GlassPanel({
   );
 }
 
+// --- MetricTile (Indicador expressivo com hierarquia controlada) ---
+export function MetricTile({
+  label,
+  value,
+  hint,
+  icon,
+  variant = 'card',
+  valueClassName = '',
+}: {
+  label: string;
+  value: React.ReactNode;
+  hint?: React.ReactNode;
+  icon?: React.ReactNode;
+  variant?: 'card' | 'panel' | 'wine' | 'cream';
+  valueClassName?: string;
+}) {
+  const isAccent = variant === 'wine' || variant === 'cream';
+  return (
+    <GlassPanel variant={variant} className="p-5 sm:p-6 flex flex-col justify-between gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <span
+          className={`text-[11px] font-semibold uppercase tracking-[0.13em] ${
+            isAccent ? 'text-[#F7EDDB]/78' : 'text-[#6B6B6B]'
+          }`}
+        >
+          {label}
+        </span>
+        {icon && (
+          <span
+            className={`h-8 w-8 rounded-xl flex items-center justify-center shrink-0 border ${
+              isAccent
+                ? 'bg-[#F7EDDB]/12 border-[#F7EDDB]/20 text-[#F7EDDB]'
+                : 'bg-[#F4ECEE] border-[#E4CDD2] text-[#702C3B]'
+            }`}
+          >
+            {icon}
+          </span>
+        )}
+      </div>
+      <div>
+        <p
+          className={`font-display text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums leading-none ${
+            isAccent ? 'text-[#F7EDDB]' : 'text-[#252525]'
+          } ${valueClassName}`}
+        >
+          {value}
+        </p>
+        {hint && (
+          <p className={`mt-2 text-xs ${isAccent ? 'text-[#F7EDDB]/70' : 'text-[#6B6B6B]'}`}>
+            {hint}
+          </p>
+        )}
+      </div>
+    </GlassPanel>
+  );
+}
+
+// --- GlassSkeleton (Loading state sofisticado sem gradientes) ---
+export function GlassSkeleton({
+  rows = 3,
+  cards = 3,
+}: {
+  rows?: number;
+  cards?: number;
+}) {
+  return (
+    <div className="space-y-6 animate-fade-up">
+      <div className="h-12 w-64 rounded-2xl glass-card animate-glass-pulse" />
+      {cards > 0 && (
+        <div className={`grid grid-cols-1 sm:grid-cols-${Math.min(cards, 4)} gap-4`}>
+          {Array.from({ length: cards }).map((_, i) => (
+            <div key={i} className="h-28 rounded-[18px] glass-card animate-glass-pulse" />
+          ))}
+        </div>
+      )}
+      <div className="glass-panel p-6 space-y-3">
+        {Array.from({ length: rows }).map((_, i) => (
+          <div key={i} className="h-12 rounded-xl glass-inset animate-glass-pulse" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// --- SegmentedControl (Seletor em vidro recuado) ---
+export function SegmentedControl({
+  options,
+  value,
+  onChange,
+  className = '',
+}: {
+  options: Array<{ id: string; label: string; count?: number }>;
+  value: string;
+  onChange: (id: string) => void;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl glass-inset ${className}`}
+    >
+      {options.map((opt) => {
+        const active = value === opt.id;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => onChange(opt.id)}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all duration-150 cursor-pointer ${
+              active
+                ? 'bg-[#6B1A30] text-[#F7EDDB] border border-[#F7EDDB]/20'
+                : 'text-[#6B6B6B] hover:text-[#252525] border border-transparent'
+            }`}
+          >
+            {opt.label}
+            {typeof opt.count === 'number' && (
+              <span className="ml-1.5 tabular-nums opacity-80">({opt.count})</span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // --- Logo adaptável do restaurante (respeita proporção horizontal, vertical ou quadrada sem cortar) ---
 export function RestaurantLogo({
   logoUrl,
@@ -273,9 +397,7 @@ export function StatusDot({ active, label }: { active: boolean; label?: string }
     <span className="inline-flex items-center gap-2 text-xs font-medium text-[#252525]">
       <span
         className={`inline-block h-2 w-2 rounded-full ${
-          active
-            ? 'bg-[#3DD68C] shadow-[0_0_8px_rgba(61,214,140,0.45)]'
-            : 'bg-[#7A7074]'
+          active ? 'bg-[#36B37E]' : 'bg-[#7A7074]'
         }`}
       />
       {label}

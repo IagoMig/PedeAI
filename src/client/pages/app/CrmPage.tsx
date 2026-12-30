@@ -31,8 +31,9 @@ export function CrmPage() {
   }
 
   return (
-    <div>
+    <div className="space-y-6 animate-fade-up">
       <PageHeader
+        eyebrow="Relacionamento"
         title="Clientes e CRM (LGPD)"
         description="Histórico de compras, frequência, ticket médio, consentimentos e solicitações de privacidade."
         actions={
@@ -44,18 +45,18 @@ export function CrmPage() {
         }
       />
 
-      <div className="flex flex-col sm:flex-row gap-3 mb-5">
+      <div className="glass-card p-3.5 flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
-          <Search className="h-4 w-4 text-[#6B6B6B] absolute left-3 top-2.5" />
+          <Search className="h-4 w-4 text-[#6B6B6B] absolute left-3.5 top-3" />
           <Input
-            className="pl-9"
+            className="pl-10"
             placeholder="Buscar cliente por nome, telefone ou e-mail..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && load()}
           />
         </div>
-        <Select className="sm:w-48" value={segment} onChange={(e) => setSegment(e.target.value)}>
+        <Select className="sm:w-52" value={segment} onChange={(e) => setSegment(e.target.value)}>
           <option value="all">Todos os segmentos</option>
           <option value="new">Novos (1 pedido)</option>
           <option value="recurrent">Recorrentes (2–4)</option>
@@ -65,43 +66,51 @@ export function CrmPage() {
         <Button variant="secondary" onClick={load}>Buscar</Button>
       </div>
 
-      <div className="bg-white border border-[#E5E3DF] rounded-xl overflow-x-auto">
+      <div className="glass-panel overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[#E5E3DF] bg-[#FAF9F7] text-left text-xs text-[#6B6B6B]">
-              <th className="py-3 px-4 font-medium">Cliente</th>
-              <th className="py-3 px-4 font-medium">Pedidos</th>
-              <th className="py-3 px-4 font-medium">Total gasto</th>
-              <th className="py-3 px-4 font-medium">Último pedido</th>
-              <th className="py-3 px-4 font-medium">Consentimento</th>
-              <th className="py-3 px-4 text-right font-medium">LGPD</th>
+              <th className="py-3.5 px-5 font-semibold">Cliente</th>
+              <th className="py-3.5 px-4 font-semibold">Pedidos</th>
+              <th className="py-3.5 px-4 font-semibold">Total gasto</th>
+              <th className="py-3.5 px-4 font-semibold">Último pedido</th>
+              <th className="py-3.5 px-4 font-semibold">Consentimento</th>
+              <th className="py-3.5 px-5 text-right font-semibold">LGPD</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E5E3DF]">
-            {customers.map((c) => (
-              <tr key={c.id}>
-                <td className="py-3 px-4">
-                  <p className="font-medium text-[#252525]">{c.name}</p>
-                  <p className="text-xs text-[#6B6B6B]">{c.phone}</p>
-                </td>
-                <td className="py-3 px-4 tabular-nums">{c.order_count}</td>
-                <td className="py-3 px-4 tabular-nums font-medium">{formatBRL(c.total_spent_cents)}</td>
-                <td className="py-3 px-4 text-xs text-[#6B6B6B]">{formatDateTimeBR(c.last_order_at)}</td>
-                <td className="py-3 px-4">
-                  <Badge tone={c.marketing_opt_in ? 'success' : 'neutral'}>
-                    {c.marketing_opt_in ? 'Opt-in ativo' : 'Sem opt-in'}
-                  </Badge>
-                </td>
-                <td className="py-3 px-4 text-right space-x-2">
-                  {c.marketing_opt_in && (
-                    <Button variant="secondary" size="sm" onClick={() => privacyAction(c.id, 'opt_out')}>Opt-out</Button>
-                  )}
-                  {!c.anonymized_at && (
-                    <Button variant="danger" size="sm" onClick={() => privacyAction(c.id, 'deletion')}>Anonimizar</Button>
-                  )}
+            {customers.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-12 text-center text-sm text-[#6B6B6B]">
+                  Nenhum cliente encontrado neste filtro.
                 </td>
               </tr>
-            ))}
+            ) : (
+              customers.map((c) => (
+                <tr key={c.id}>
+                  <td className="py-3.5 px-5">
+                    <p className="font-semibold text-[#252525]">{c.name}</p>
+                    <p className="text-xs text-[#6B6B6B]">{c.phone}</p>
+                  </td>
+                  <td className="py-3.5 px-4 tabular-nums font-medium">{c.order_count}</td>
+                  <td className="py-3.5 px-4 tabular-nums font-bold text-[#702C3B]">{formatBRL(c.total_spent_cents)}</td>
+                  <td className="py-3.5 px-4 text-xs text-[#6B6B6B]">{formatDateTimeBR(c.last_order_at)}</td>
+                  <td className="py-3.5 px-4">
+                    <Badge tone={c.marketing_opt_in ? 'success' : 'neutral'}>
+                      {c.marketing_opt_in ? 'Opt-in ativo' : 'Sem opt-in'}
+                    </Badge>
+                  </td>
+                  <td className="py-3.5 px-5 text-right space-x-2">
+                    {c.marketing_opt_in && (
+                      <Button variant="secondary" size="sm" onClick={() => privacyAction(c.id, 'opt_out')}>Opt-out</Button>
+                    )}
+                    {!c.anonymized_at && (
+                      <Button variant="danger" size="sm" onClick={() => privacyAction(c.id, 'deletion')}>Anonimizar</Button>
+                    )}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>
