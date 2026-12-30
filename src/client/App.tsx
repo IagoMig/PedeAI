@@ -120,7 +120,12 @@ function RequireSuperAdminRoute({ children }: { children: React.ReactNode }) {
   if (!user) return <Navigate to="/login" replace />;
   if (user.mustChangePassword) return <Navigate to="/alterar-senha" replace />;
   if (!user.isPlatformAdmin || user.platformAccessLevel !== 'super_admin') {
-    return <Navigate to={user.activeTenantId ? '/app' : '/login'} replace />;
+    return (
+      <Navigate
+        to={user.isPlatformAdmin ? '/platform' : user.activeTenantId ? '/app' : '/login'}
+        replace
+      />
+    );
   }
   return <>{children}</>;
 }

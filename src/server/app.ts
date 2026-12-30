@@ -31,6 +31,7 @@ import { getSystemAdapterCatalog } from './integrations/adapters/index.js';
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
 
   // Headers de segurança OWASP
   app.use((_req, res, next) => {
@@ -55,9 +56,14 @@ export function createApp() {
   );
   app.use(cookieParser());
 
-  // Proteção básica de rate limiting em memória por IP
+  // Proteção contra cache de sessão/dados autenticados em navegadores e CDNs + rate limiting
   const hits = new Map<string, { count: number; resetAt: number }>();
   app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'private, no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('Vary', 'Cookie, Authorization');
+
     if (process.env.NODE_ENV === 'test') {
       next();
       return;

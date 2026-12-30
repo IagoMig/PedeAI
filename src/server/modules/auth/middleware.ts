@@ -38,13 +38,7 @@ declare global {
 
 export const SESSION_COOKIE_NAME = 'pedeai_sid';
 
-export async function loadAuthContext(req: Request): Promise<AuthContext | null> {
-  const token =
-    req.cookies?.[SESSION_COOKIE_NAME] ||
-    (req.headers.authorization?.startsWith('Bearer ')
-      ? req.headers.authorization.slice(7).trim()
-      : null);
-
+export async function loadAuthContextByToken(token: string | null | undefined): Promise<AuthContext | null> {
   if (!token) return null;
   const tokenHash = sha256Hex(token);
 
@@ -149,6 +143,34 @@ export async function loadAuthContext(req: Request): Promise<AuthContext | null>
       tenants,
     };
   });
+}
+
+export function serializeAuthUser(auth: AuthContext) {
+  return {
+    id: auth.userId,
+    email: auth.email,
+    fullName: auth.fullName,
+    emailVerified: auth.emailVerified,
+    mfaEnabled: auth.mfaEnabled,
+    mustChangePassword: auth.mustChangePassword,
+    activeTenantId: auth.activeTenantId,
+    activeTenantPlatformStatus: auth.activeTenantPlatformStatus,
+    activeRoleSlug: auth.activeRoleSlug,
+    activeRoleName: auth.activeRoleName,
+    permissions: auth.permissions,
+    isPlatformAdmin: auth.isPlatformAdmin,
+    platformAccessLevel: auth.platformAccessLevel,
+    tenants: auth.tenants,
+  };
+}
+
+export async function loadAuthContext(req: Request): Promise<AuthContext | null> {
+  const token =
+    req.cookies?.[SESSION_COOKIE_NAME] ||
+    (req.headers.authorization?.startsWith('Bearer ')
+      ? req.headers.authorization.slice(7).trim()
+      : null);
+  return loadAuthContextByToken(token);
 }
 
 export async function attachAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {

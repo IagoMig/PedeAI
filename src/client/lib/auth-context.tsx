@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { apiFetch } from './api';
+import { getDefaultRouteForRole } from './rbac';
 
 export interface AuthUser {
   id: string;
@@ -26,10 +28,29 @@ export interface AuthUser {
   }>;
 }
 
+export function resolvePostAuthDestination(
+  u: Pick<
+    AuthUser,
+    | 'mustChangePassword'
+    | 'platformAccessLevel'
+    | 'isPlatformAdmin'
+    | 'activeTenantId'
+    | 'activeRoleSlug'
+  > | null
+): string {
+  if (!u) return '/login';
+  if (u.mustChangePassword) return '/alterar-senha';
+  if (u.platformAccessLevel === 'super_admin') return '/super-admin';
+  if (u.isPlatformAdmin && !u.activeTenantId) return '/platform';
+  if (u.activeTenantId) return getDefaultRouteForRole(u.activeRoleSlug);
+  return '/onboarding';
+}
+
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<AuthUser | null>;
+  applyAuthenticatedUser: (nextUser: AuthUser | null) => void;
   logout: () => Promise<void>;
   hasPermission: (key: string) => boolean;
 }
@@ -40,28 +61,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const refresh = useCallback(async () => {
+  const applyAuthenticatedUser = useCallback((nextUser: AuthUser | null) => {
     try {
-      const data = await apiFetch<{ authenticated: boolean; user: AuthUser | null }>('/api/v1/auth/me');
-      setUser(data.authenticated ? data.user : null);
+      flushSync(() => {
+        setUser(nextUser);
+        setLoading(false);
+      });
     } catch {
-      setUser(null);
-    } finally {
+      setUser(nextUser);
       setLoading(false);
     }
   }, []);
 
+  const refresh = useCallback(async (): Promise<AuthUser | null> => {
+    try {
+      const data = await apiFetch<{ authenticated: boolean; user: AuthUser | null }>(
+        '/api/v1/auth/me'
+      );
+      const resolved = data.authenticated ? data.user : null;
+      applyAuthenticatedUser(resolved);
+      return resolved;
+    } catch {
+      applyAuthenticatedUser(null);
+      return null;
+    }
+  }, [applyAuthenticatedUser]);
+
   useEffect(() => {
-    refresh();
+    void refresh();
   }, [refresh]);
 
   const logout = useCallback(async () => {
     try {
       await apiFetch('/api/v1/auth/logout', { method: 'POST' });
     } finally {
-      setUser(null);
+      applyAuthenticatedUser(null);
     }
-  }, []);
+  }, [applyAuthenticatedUser]);
 
   const hasPermission = useCallback(
     (key: string) => {
@@ -73,7 +109,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <AuthContext.Provider value={{ user, loading, refresh, logout, hasPermission }}>
+    <AuthContext.Provider
+      value={{ user, loading, refresh, applyAuthenticatedUser, logout, hasPermission }}
+    >
       {children}
     </AuthContext.Provider>
   );

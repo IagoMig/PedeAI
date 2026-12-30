@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PublicSiteLayout } from '../../layouts/PublicSiteLayout';
 import { Button, Field, Input, useToast } from '../../design-system';
 import { apiFetch } from '../../lib/api';
-import { useAuth } from '../../lib/auth-context';
+import { resolvePostAuthDestination, useAuth, type AuthUser } from '../../lib/auth-context';
 
 export function SignupPage() {
-  const { refresh } = useAuth();
+  const { user, loading: authLoading, refresh, applyAuthenticatedUser } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -14,17 +14,30 @@ export function SignupPage() {
   const [form, setForm] = useState({ fullName: '', email: '', password: '', phone: '', restaurantName: '' });
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    if (!authLoading && user) {
+      navigate(resolvePostAuthDestination(user), { replace: true });
+    }
+  }, [authLoading, user, navigate]);
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await apiFetch('/api/v1/auth/signup', { method: 'POST', json: form });
-      await refresh();
+      const res = await apiFetch<{
+        tenantId?: string | null;
+        localVerificationToken?: string;
+        user?: AuthUser | null;
+      }>('/api/v1/auth/signup', { method: 'POST', json: form });
+      const activeUser = res.user ? (applyAuthenticatedUser(res.user), res.user) : await refresh();
       toast('Conta criada com sucesso!', 'success');
       if (res.localVerificationToken) {
-        toast(`Ambiente local: token de verificação gerado.`, 'info');
+        toast('Ambiente local: token de verificação gerado.', 'info');
       }
-      navigate(res.tenantId ? '/app' : '/onboarding');
+      navigate(
+        activeUser ? resolvePostAuthDestination(activeUser) : res.tenantId ? '/app' : '/onboarding',
+        { replace: true }
+      );
     } catch (err: any) {
       toast(err.message, 'error');
     } finally {
@@ -79,7 +92,7 @@ export function SignupPage() {
 }
 
 export function LoginPage() {
-  const { refresh } = useAuth();
+  const { user, loading: authLoading, refresh, applyAuthenticatedUser } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
@@ -88,27 +101,49 @@ export function LoginPage() {
   const [mfaRequired, setMfaRequired] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // Redireciona automaticamente sempre que a sessão já estiver autenticada no contexto
+  useEffect(() => {
+    if (!authLoading && user) {
+      navigate(resolvePostAuthDestination(user), { replace: true });
+    }
+  }, [authLoading, user, navigate]);
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await apiFetch('/api/v1/auth/login', {
+      const res = await apiFetch<{
+        activeTenantId: string | null;
+        isPlatformAdmin: boolean;
+        platformAccessLevel: string | null;
+        mustChangePassword: boolean;
+        user?: AuthUser | null;
+      }>('/api/v1/auth/login', {
         method: 'POST',
         json: { email, password, totpCode: mfaRequired ? totpCode : undefined },
       });
-      await refresh();
-      if (res.mustChangePassword) {
+
+      const activeUser = res.user ? (applyAuthenticatedUser(res.user), res.user) : await refresh();
+
+      const target = activeUser
+        ? resolvePostAuthDestination(activeUser)
+        : resolvePostAuthDestination({
+            mustChangePassword: res.mustChangePassword,
+            platformAccessLevel: res.platformAccessLevel,
+            isPlatformAdmin: res.isPlatformAdmin,
+            activeTenantId: res.activeTenantId,
+            activeRoleSlug: null,
+          });
+
+      if (target === '/alterar-senha') {
         toast('Por segurança, defina sua nova senha pessoal.', 'info');
-        navigate('/alterar-senha');
-      } else if (res.platformAccessLevel === 'super_admin' || (res.isPlatformAdmin && !res.activeTenantId)) {
+      } else if (target === '/super-admin') {
         toast('Acesso Super Admin autorizado.', 'success');
-        navigate('/super-admin');
-      } else if (res.activeTenantId) {
+      } else if (target === '/platform' || target.startsWith('/app')) {
         toast('Acesso autorizado.', 'success');
-        navigate('/app');
-      } else {
-        navigate('/onboarding');
       }
+
+      navigate(target, { replace: true });
     } catch (err: any) {
       if (err.message?.includes('MFA')) setMfaRequired(true);
       toast(err.message, 'error');
@@ -279,15 +314,9 @@ export function ForcePasswordChangePage() {
         method: 'POST',
         json: { currentPassword, newPassword },
       });
-      await refresh();
+      const updatedUser = await refresh();
       toast('Senha atualizada com sucesso.', 'success');
-      if (user?.platformAccessLevel === 'super_admin' || user?.isPlatformAdmin) {
-        navigate('/super-admin');
-      } else if (user?.activeTenantId) {
-        navigate('/app');
-      } else {
-        navigate('/onboarding');
-      }
+      navigate(resolvePostAuthDestination(updatedUser ?? user), { replace: true });
     } catch (err: any) {
       toast(err.message, 'error');
     } finally {

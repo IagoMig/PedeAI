@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { db } from '../../db/index.js';
 import {
@@ -9,20 +9,32 @@ import {
   verifyPassword,
   verifyTotpCode,
 } from '../../lib/security.js';
-import { requireAuth, SESSION_COOKIE_NAME } from './middleware.js';
+import {
+  loadAuthContextByToken,
+  requireAuth,
+  serializeAuthUser,
+  SESSION_COOKIE_NAME,
+} from './middleware.js';
 import { ROLE_IDS } from '../../../shared/constants.js';
 import { RESERVED_SLUGS } from '../../../shared/constants.js';
 import { slugify } from '../../../shared/utils.js';
 
 export const authRouter = Router();
 
-const COOKIE_OPTIONS = {
-  httpOnly: true,
-  sameSite: 'lax' as const,
-  secure: process.env.NODE_ENV === 'production',
-  path: '/',
-  maxAge: 1000 * 60 * 60 * 24 * 14, // 14 days
-};
+function getSessionCookieOptions(req: Request) {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const isHttps = Boolean(req.secure || forwardedProto === 'https');
+  return {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: isHttps,
+    path: '/',
+    maxAge: 1000 * 60 * 60 * 24 * 14, // 14 days
+  };
+}
 
 const signupSchema = z.object({
   fullName: z.string().min(2).max(120),
@@ -112,11 +124,13 @@ authRouter.post('/signup', async (req, res, next) => {
       return;
     }
 
-    res.cookie(SESSION_COOKIE_NAME, result.sessionToken, COOKIE_OPTIONS);
+    const authCtx = await loadAuthContextByToken(result.sessionToken);
+    res.cookie(SESSION_COOKIE_NAME, result.sessionToken, getSessionCookieOptions(req));
     res.status(201).json({
       userId: result.userId,
       tenantId: result.tenantId,
       restaurantSlug: result.restaurantSlug,
+      user: authCtx ? serializeAuthUser(authCtx) : null,
       // Exposto apenas em ambiente sem SMTP/Resend configurado para fluxo real de verificação local
       verificationNotice: process.env.RESEND_API_KEY || process.env.SMTP_HOST
         ? 'E-mail de verificação enviado.'
@@ -309,14 +323,16 @@ authRouter.post('/login', async (req, res, next) => {
       return;
     }
 
-    res.cookie(SESSION_COOKIE_NAME, result.sessionToken, COOKIE_OPTIONS);
+    const authCtx = await loadAuthContextByToken(result.sessionToken);
+    res.cookie(SESSION_COOKIE_NAME, result.sessionToken, getSessionCookieOptions(req));
     res.json({
       userId: result.userId,
       fullName: result.fullName,
-      activeTenantId: result.activeTenantId,
+      activeTenantId: authCtx?.activeTenantId ?? result.activeTenantId,
       isPlatformAdmin: result.isPlatformAdmin,
       platformAccessLevel: result.platformAccessLevel,
       mustChangePassword: result.mustChangePassword,
+      user: authCtx ? serializeAuthUser(authCtx) : null,
     });
   } catch (err) {
     next(err);
@@ -338,28 +354,14 @@ authRouter.post('/logout', requireAuth, async (req, res, next) => {
 });
 
 authRouter.get('/me', (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-cache, no-store, must-revalidate');
   if (!req.auth) {
     res.json({ authenticated: false, user: null });
     return;
   }
   res.json({
     authenticated: true,
-    user: {
-      id: req.auth.userId,
-      email: req.auth.email,
-      fullName: req.auth.fullName,
-      emailVerified: req.auth.emailVerified,
-      mfaEnabled: req.auth.mfaEnabled,
-      mustChangePassword: req.auth.mustChangePassword,
-      activeTenantId: req.auth.activeTenantId,
-      activeTenantPlatformStatus: req.auth.activeTenantPlatformStatus,
-      activeRoleSlug: req.auth.activeRoleSlug,
-      activeRoleName: req.auth.activeRoleName,
-      permissions: req.auth.permissions,
-      isPlatformAdmin: req.auth.isPlatformAdmin,
-      platformAccessLevel: req.auth.platformAccessLevel,
-      tenants: req.auth.tenants,
-    },
+    user: serializeAuthUser(req.auth),
   });
 });
 

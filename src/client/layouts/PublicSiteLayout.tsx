@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
-import { useAuth } from '../lib/auth-context';
+import { resolvePostAuthDestination, useAuth } from '../lib/auth-context';
 
 let hasPlayedInitialSplash = false;
 
@@ -179,13 +179,7 @@ export function PublicSiteLayout({
           <div className="hidden sm:flex items-center gap-2.5">
             {user ? (
               <Link
-                to={
-                  user.activeTenantId
-                    ? '/app'
-                    : user.isPlatformAdmin
-                      ? '/platform'
-                      : '/onboarding'
-                }
+                to={resolvePostAuthDestination(user)}
                 className="pedi-btn-cream text-xs px-4.5 py-2.5"
               >
                 Abrir painel
