@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+import http from 'node:http';
 import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
@@ -19,16 +21,19 @@ import {
 import { getOrGenerateMenuPdf } from './pdf-menu-generator.js';
 
 /**
- * WORKER PERSISTENTE DO WHATSAPP (BAILEYS) — PEDEAÍ
+ * MOTOR EM NUVEM DO WHATSAPP (DUAL-ENGINE: VERCEL DAEMON 24/7 + FLUID COMPUTE) — PEDI
  *
- * IMPORTANTE (Arquitetura):
- * - Este worker DEVE ser executado em um ambiente de processo persistente (Railway, Render,
- *   Fly.io, VPS Linux/Windows ou Docker), NÃO em funções serverless da Vercel.
- * - Cada restaurante possui sua própria sessão isolada (`whatsapp_auth_state` filtrado por `tenant_id`).
- * - Aviso legal/técnico: Baileys utiliza o protocolo não oficial do WhatsApp Web e pode sofrer
- *   desconexões ou bloqueios conforme os termos do WhatsApp. A arquitetura separa o transporte
- *   do motor conversacional para permitir migração futura para a API Oficial da Meta.
+ * Opera 100% na nuvem sem depender de nenhum computador local ligado:
+ * 1. Modo `daemon` (container 24/7 na Vercel Daemons / Docker): mantém WebSockets contínuos,
+ *    responde healthcheck HTTP em `:8080/healthz` e faz shutdown limpo no `SIGTERM`.
+ * 2. Modo `fluid` / `standalone` (embutido no backend Express / Fluid Compute da Vercel):
+ *    assume automaticamente o lease no PostgreSQL sempre que nenhum daemon dedicado estiver
+ *    segurando a sessão, gerando QR Code e Código de 8 dígitos direto da nuvem em segundos.
+ * 3. Coordenação distribuída por `lease_owner` e `lease_expires_at` no PostgreSQL garante
+ *    que duas instâncias nunca disputem a mesma sessão do WhatsApp (`connectionReplaced`).
  */
+
+export type WhatsAppRuntimeMode = 'daemon' | 'fluid' | 'standalone';
 
 interface TenantSocketEntry {
   tenantId: string;
@@ -36,17 +41,39 @@ interface TenantSocketEntry {
   reconnectAttempts: number;
   reconnectTimer: NodeJS.Timeout | null;
   connected: boolean;
+  starting: boolean;
+  stopping: boolean;
   pairingPhone: string | null;
   pairingCodeRequested: boolean;
+  flushAuth: (() => Promise<void>) | null;
 }
+
+const RUNTIME_MODE: WhatsAppRuntimeMode =
+  process.env.WHATSAPP_RUNTIME_MODE === 'daemon'
+    ? 'daemon'
+    : process.env.VERCEL
+      ? 'fluid'
+      : 'standalone';
+
+const NODE_ID = `${RUNTIME_MODE}:${process.env.VERCEL_REGION || 'cloud'}:${crypto
+  .randomUUID()
+  .slice(0, 12)}`;
+
+const LEASE_TTL_SECONDS = 35;
 
 const activeSockets = new Map<string, TenantSocketEntry>();
 const debouncer = new MessageDebouncer();
 const baileysLogger = pino({ level: process.env.BAILEYS_LOG_LEVEL || 'silent' });
 const debounceCache = new Map<string, { value: number; expiresAt: number }>();
+
+let embeddedStarted = false;
+let shuttingDown = false;
 let isSyncingSessions = false;
 let isDrainingQueues = false;
-let lastHeartbeatAt = 0;
+let lastNodeHeartbeatAt = 0;
+let syncIntervalTimer: NodeJS.Timeout | null = null;
+let queueIntervalTimer: NodeJS.Timeout | null = null;
+let healthServer: http.Server | null = null;
 
 function phoneToJid(phone: string): string {
   const digits = phone.replace(/\D/g, '');
@@ -55,6 +82,113 @@ function phoneToJid(phone: string): string {
 
 function jidToPhone(jid: string): string {
   return jid.split('@')[0].split(':')[0].replace(/\D/g, '');
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function pulseWorkerNodeHeartbeat(): Promise<void> {
+  lastNodeHeartbeatAt = Date.now();
+  try {
+    await db.withSystemTx(async (tx) => {
+      await tx.query(
+        `INSERT INTO public.whatsapp_worker_nodes (node_id, runtime_mode, region, active_sessions, last_heartbeat_at)
+         VALUES ($1, $2, $3, $4, now())
+         ON CONFLICT (node_id) DO UPDATE
+           SET active_sessions = EXCLUDED.active_sessions,
+               last_heartbeat_at = now()`,
+        [NODE_ID, RUNTIME_MODE, process.env.VERCEL_REGION || 'local', activeSockets.size]
+      );
+      // Limpeza oportunista de nós inativos há mais de 5 minutos
+      await tx.query(
+        `DELETE FROM public.whatsapp_worker_nodes WHERE last_heartbeat_at < now() - interval '5 minutes'`
+      );
+    });
+  } catch (err) {
+    logger.warn('Failed pulsing WhatsApp worker node heartbeat', { err: String(err) });
+  }
+}
+
+export async function hasActiveDedicatedDaemon(): Promise<boolean> {
+  if (RUNTIME_MODE === 'daemon') return true;
+  try {
+    return await db.withSystemTx(async (tx) => {
+      const r = await tx.query<{ ok: number }>(
+        `SELECT 1 AS ok
+           FROM public.whatsapp_worker_nodes
+          WHERE runtime_mode = 'daemon'
+            AND last_heartbeat_at > now() - interval '30 seconds'
+          LIMIT 1`
+      );
+      return Boolean(r.rows[0]);
+    });
+  } catch {
+    return false;
+  }
+}
+
+async function tryClaimOrRenewLease(tenantId: string): Promise<boolean> {
+  if (shuttingDown) return false;
+  try {
+    return await db.withSystemTx(async (tx) => {
+      const r = await tx.query<{ tenant_id: string }>(
+        `UPDATE public.whatsapp_channels
+            SET lease_owner = $2,
+                lease_mode = $3,
+                lease_expires_at = now() + ($4 || ' seconds')::interval,
+                worker_heartbeat_at = now()
+          WHERE tenant_id = $1
+            AND desired_state = 'connected'
+            AND (
+              lease_owner IS NULL
+              OR lease_owner = $2
+              OR lease_expires_at IS NULL
+              OR lease_expires_at < now()
+            )
+          RETURNING tenant_id`,
+        [tenantId, NODE_ID, RUNTIME_MODE, String(LEASE_TTL_SECONDS)]
+      );
+      return Boolean(r.rows[0]);
+    });
+  } catch {
+    return false;
+  }
+}
+
+async function doesNodeOwnLease(tenantId: string): Promise<boolean> {
+  try {
+    return await db.withSystemTx(async (tx) => {
+      const r = await tx.query<{ lease_owner: string | null; desired_state: string }>(
+        `SELECT lease_owner, desired_state
+           FROM public.whatsapp_channels
+          WHERE tenant_id = $1
+          LIMIT 1`,
+        [tenantId]
+      );
+      const row = r.rows[0];
+      return Boolean(row && row.desired_state === 'connected' && row.lease_owner === NODE_ID);
+    });
+  } catch {
+    return false;
+  }
+}
+
+async function releaseLease(tenantId: string): Promise<void> {
+  try {
+    await db.withSystemTx(async (tx) => {
+      await tx.query(
+        `UPDATE public.whatsapp_channels
+            SET lease_owner = NULL,
+                lease_mode = NULL,
+                lease_expires_at = NULL
+          WHERE tenant_id = $1 AND lease_owner = $2`,
+        [tenantId, NODE_ID]
+      );
+    });
+  } catch {
+    // ignore
+  }
 }
 
 async function updateChannelState(
@@ -86,6 +220,11 @@ async function updateChannelState(
               pairing_code = CASE WHEN $11::boolean THEN $12 ELSE pairing_code END,
               pairing_phone = CASE WHEN $13::boolean THEN $14 ELSE pairing_phone END,
               worker_heartbeat_at = now(),
+              lease_owner = CASE WHEN lease_owner = $15 THEN $15 ELSE lease_owner END,
+              lease_expires_at = CASE
+                WHEN lease_owner = $15 THEN now() + interval '35 seconds'
+                ELSE lease_expires_at
+              END,
               updated_at = now()
         WHERE tenant_id = $1`,
       [
@@ -103,14 +242,22 @@ async function updateChannelState(
         fields.pairing_code ?? null,
         fields.pairing_phone !== undefined,
         fields.pairing_phone ?? null,
+        NODE_ID,
       ]
     );
   });
 }
 
-async function startTenantSocket(tenantId: string, pairingPhone: string | null = null): Promise<void> {
+async function startTenantSocket(
+  tenantId: string,
+  pairingPhone: string | null = null
+): Promise<boolean> {
+  if (shuttingDown) return false;
   const existing = activeSockets.get(tenantId);
-  if (existing?.socket) return;
+  if (existing?.socket || existing?.starting) return true;
+
+  const claimed = await tryClaimOrRenewLease(tenantId);
+  if (!claimed) return false;
 
   const entry: TenantSocketEntry = existing ?? {
     tenantId,
@@ -118,9 +265,14 @@ async function startTenantSocket(tenantId: string, pairingPhone: string | null =
     reconnectAttempts: 0,
     reconnectTimer: null,
     connected: false,
+    starting: true,
+    stopping: false,
     pairingPhone,
     pairingCodeRequested: false,
+    flushAuth: null,
   };
+  entry.starting = true;
+  entry.stopping = false;
   entry.pairingPhone = pairingPhone;
   entry.pairingCodeRequested = false;
   activeSockets.set(tenantId, entry);
@@ -131,11 +283,19 @@ async function startTenantSocket(tenantId: string, pairingPhone: string | null =
       last_error: null,
     });
 
-    const { state, saveCreds } = await usePostgresAuthState(db, tenantId);
-    const { version } = await fetchLatestBaileysVersion();
+    const { state, saveCreds, flushNow } = await usePostgresAuthState(db, tenantId);
+    entry.flushAuth = flushNow;
+
+    let version: [number, number, number] | undefined;
+    try {
+      const latest = await fetchLatestBaileysVersion();
+      version = latest.version;
+    } catch {
+      version = undefined;
+    }
 
     const sock = makeWASocket({
-      version,
+      ...(version ? { version } : {}),
       auth: state,
       logger: baileysLogger,
       printQRInTerminal: false,
@@ -145,12 +305,16 @@ async function startTenantSocket(tenantId: string, pairingPhone: string | null =
     });
 
     entry.socket = sock;
+    entry.starting = false;
 
     sock.ev.on('creds.update', () => {
-      saveCreds().catch((err) => logger.error('Failed saving Baileys creds', { tenantId, err: String(err) }));
+      saveCreds().catch((err) =>
+        logger.error('Failed saving Baileys creds', { tenantId, err: String(err) })
+      );
     });
 
     sock.ev.on('connection.update', async (update) => {
+      if (entry.stopping || shuttingDown) return;
       const { connection, lastDisconnect, qr } = update;
 
       if (qr) {
@@ -172,9 +336,9 @@ async function startTenantSocket(tenantId: string, pairingPhone: string | null =
                 pairing_code: formatted,
                 last_error: null,
               });
-              logger.info('WhatsApp Pairing Code ready for tenant', {
+              logger.info('WhatsApp Pairing Code ready in cloud', {
                 tenantId,
-                pairingPhone: entry.pairingPhone,
+                nodeId: NODE_ID,
               });
             } catch (err) {
               entry.pairingCodeRequested = false;
@@ -185,7 +349,7 @@ async function startTenantSocket(tenantId: string, pairingPhone: string | null =
               await updateChannelState(tenantId, {
                 connection_state: 'error',
                 last_error:
-                  'Não foi possível gerar o código de 8 dígitos para este número. Confira o DDI+DDD ou conecte via QR Code.',
+                  'Não foi possível gerar o código de 8 dígitos para este número. Confira o DDD ou conecte via QR Code.',
               });
             }
           }
@@ -200,7 +364,7 @@ async function startTenantSocket(tenantId: string, pairingPhone: string | null =
             pairing_code: null,
             last_error: null,
           });
-          logger.info('WhatsApp QR Code ready for tenant', { tenantId });
+          logger.info('WhatsApp QR Code ready in cloud', { tenantId, nodeId: NODE_ID });
         }
       }
 
@@ -209,6 +373,9 @@ async function startTenantSocket(tenantId: string, pairingPhone: string | null =
         entry.reconnectAttempts = 0;
         entry.pairingPhone = null;
         entry.pairingCodeRequested = false;
+        if (entry.flushAuth) {
+          await entry.flushAuth().catch(() => undefined);
+        }
         const jid = sock.user?.id || '';
         const phone = jidToPhone(jid);
         await updateChannelState(tenantId, {
@@ -223,14 +390,25 @@ async function startTenantSocket(tenantId: string, pairingPhone: string | null =
           display_phone: phone,
           last_error: null,
         });
-        logger.info('WhatsApp connected for tenant', { tenantId, phone });
+        logger.info('WhatsApp connected in cloud for tenant', {
+          tenantId,
+          phone,
+          nodeId: NODE_ID,
+        });
       }
 
       if (connection === 'close') {
         entry.connected = false;
         entry.socket = null;
+        if (entry.flushAuth) {
+          await entry.flushAuth().catch(() => undefined);
+        }
+        if (entry.stopping || shuttingDown) return;
+
         const statusCode = (lastDisconnect?.error as Boom | undefined)?.output?.statusCode;
         const loggedOut = statusCode === DisconnectReason.loggedOut;
+        const restartRequired = statusCode === DisconnectReason.restartRequired;
+        const connectionReplaced = statusCode === DisconnectReason.connectionReplaced;
 
         if (loggedOut) {
           logger.warn('WhatsApp logged out for tenant, clearing session', { tenantId });
@@ -243,7 +421,12 @@ async function startTenantSocket(tenantId: string, pairingPhone: string | null =
                       status = 'awaiting_credentials',
                       qr_code_raw = NULL,
                       qr_code_data_url = NULL,
-                      last_error = 'Sessão desconectada no aparelho. Gere um novo QR Code para reconectar.'
+                      pairing_code = NULL,
+                      pairing_phone = NULL,
+                      lease_owner = NULL,
+                      lease_mode = NULL,
+                      lease_expires_at = NULL,
+                      last_error = 'Sessão desconectada no celular. Clique em Conectar WhatsApp para parear novamente.'
                 WHERE tenant_id = $1`,
               [tenantId]
             );
@@ -252,12 +435,34 @@ async function startTenantSocket(tenantId: string, pairingPhone: string | null =
           return;
         }
 
-        // Reconexão automática com backoff exponencial
+        // Após ler o QR Code ou digitar os 8 dígitos, o WhatsApp emite 515 (restartRequired)
+        // para abrir o canal autenticado definitivo: reconectamos imediatamente sem exibir erro!
+        if (restartRequired) {
+          entry.reconnectAttempts = 0;
+          entry.reconnectTimer = setTimeout(() => {
+            entry.reconnectTimer = null;
+            void startTenantSocket(tenantId, null);
+          }, 150);
+          return;
+        }
+
+        // Verificar se este nó ainda é o dono legítimo do lease antes de reconectar
+        const stillOwns = await doesNodeOwnLease(tenantId);
+        if (!stillOwns || connectionReplaced) {
+          if (connectionReplaced) {
+            await releaseLease(tenantId);
+          }
+          activeSockets.delete(tenantId);
+          return;
+        }
+
         entry.reconnectAttempts += 1;
-        const delayMs = Math.min(60_000, Math.pow(2, entry.reconnectAttempts) * 1500);
+        const delayMs = Math.min(45_000, Math.pow(2, entry.reconnectAttempts) * 1200);
         await updateChannelState(tenantId, {
           connection_state: 'reconnecting',
-          last_error: `Conexão interrompida (código ${statusCode ?? 'desconhecido'}). Reconectando em ${Math.round(delayMs / 1000)}s.`,
+          last_error: `Reconectando sessão automaticamente na nuvem em ${Math.round(
+            delayMs / 1000
+          )}s...`,
         });
         entry.reconnectTimer = setTimeout(() => {
           entry.reconnectTimer = null;
@@ -281,7 +486,6 @@ async function startTenantSocket(tenantId: string, pairingPhone: string | null =
           continue;
         }
 
-        // Responder claramente quando o cliente enviar áudio (não ouvimos áudios) + enviar link do app
         if (msg.message.audioMessage) {
           const restRow = await db.withSystemTx(async (tx) => {
             return (
@@ -291,7 +495,9 @@ async function startTenantSocket(tenantId: string, pairingPhone: string | null =
               )
             ).rows[0];
           });
-          const appBase = (process.env.PUBLIC_APP_URL || 'https://pede-ai-phi.vercel.app').replace(/\/$/, '');
+          const appBase = (
+            process.env.PUBLIC_APP_URL || 'https://pede-ai-phi.vercel.app'
+          ).replace(/\/$/, '');
           const storeLink = restRow?.slug ? `${appBase}/${restRow.slug}` : appBase;
           await sock.sendMessage(remoteJid, {
             text: `Não conseguimos ouvir áudios por aqui. Por favor, escreva seu pedido por texto.\n\nSe preferir, você também pode pedir direto pelo nosso cardápio online:\n${storeLink}`,
@@ -310,7 +516,6 @@ async function startTenantSocket(tenantId: string, pairingPhone: string | null =
         const pushName = msg.pushName || phone;
         const externalId = msg.key.id || `${phone}:${Date.now()}`;
 
-        // Usar janela de debounce em cache (30s) para resposta imediata sem round-trip extra ao banco
         const cachedDebounce = debounceCache.get(tenantId);
         let debounceMs = 700;
         if (cachedDebounce && cachedDebounce.expiresAt > Date.now()) {
@@ -341,13 +546,19 @@ async function startTenantSocket(tenantId: string, pairingPhone: string | null =
         );
       }
     });
+
+    return true;
   } catch (err) {
-    logger.error('Error starting Baileys socket', { tenantId, err: String(err) });
+    entry.starting = false;
+    activeSockets.delete(tenantId);
+    await releaseLease(tenantId);
+    logger.error('Error starting Baileys socket in cloud', { tenantId, err: String(err) });
     await updateChannelState(tenantId, {
       connection_state: 'error',
       status: 'error',
       last_error: err instanceof Error ? err.message : String(err),
     });
+    return false;
   }
 }
 
@@ -384,7 +595,7 @@ async function handleCombinedInboundMessage(
       });
 
       await tx.query(
-        `UPDATE public.whatsapp_channels SET last_event_at = now() WHERE tenant_id = $1`,
+        `UPDATE public.whatsapp_channels SET last_event_at = now(), worker_heartbeat_at = now() WHERE tenant_id = $1`,
         [tenantId]
       );
 
@@ -425,44 +636,69 @@ async function handleCombinedInboundMessage(
   }
 }
 
-async function stopTenantSocket(tenantId: string): Promise<void> {
+async function stopTenantSocket(
+  tenantId: string,
+  opts: { preserveChannelState?: boolean } = {}
+): Promise<void> {
   const entry = activeSockets.get(tenantId);
-  if (!entry) return;
-  if (entry.reconnectTimer) {
-    clearTimeout(entry.reconnectTimer);
-    entry.reconnectTimer = null;
-  }
-  if (entry.socket) {
-    try {
-      entry.socket.end(undefined);
-    } catch {
-      // ignore
+  if (entry) {
+    entry.stopping = true;
+    if (entry.reconnectTimer) {
+      clearTimeout(entry.reconnectTimer);
+      entry.reconnectTimer = null;
     }
-    entry.socket = null;
+    if (entry.flushAuth) {
+      await entry.flushAuth().catch(() => undefined);
+    }
+    if (entry.socket) {
+      try {
+        entry.socket.end(undefined);
+      } catch {
+        // ignore
+      }
+      entry.socket = null;
+    }
+    entry.connected = false;
+    activeSockets.delete(tenantId);
   }
-  entry.connected = false;
-  activeSockets.delete(tenantId);
-  await updateChannelState(tenantId, {
-    connection_state: 'disconnected',
-    status: 'awaiting_credentials',
-    qr_code_raw: null,
-    qr_code_data_url: null,
-  });
+
+  await releaseLease(tenantId);
+
+  if (!opts.preserveChannelState) {
+    await updateChannelState(tenantId, {
+      connection_state: 'disconnected',
+      status: 'awaiting_credentials',
+      qr_code_raw: null,
+      qr_code_data_url: null,
+      pairing_code: null,
+      pairing_phone: null,
+    });
+  }
 }
 
-async function syncDesiredTenantSessions(): Promise<void> {
-  if (isSyncingSessions) return;
+export async function syncDesiredTenantSessions(): Promise<void> {
+  if (isSyncingSessions || shuttingDown) return;
   isSyncingSessions = true;
   try {
+    if (Date.now() - lastNodeHeartbeatAt >= 10_000) {
+      await pulseWorkerNodeHeartbeat();
+    }
+
+    const dedicatedDaemonActive =
+      RUNTIME_MODE !== 'daemon' ? await hasActiveDedicatedDaemon() : true;
+
     const rows = await db.withSystemTx(async (tx) => {
       return (
         await tx.query<{
           tenant_id: string;
           desired_state: string;
+          connection_state: string;
           provider: string;
           pairing_phone: string | null;
+          lease_owner: string | null;
+          lease_expires_at: string | null;
         }>(
-          `SELECT tenant_id, desired_state, provider, pairing_phone
+          `SELECT tenant_id, desired_state, connection_state, provider, pairing_phone, lease_owner, lease_expires_at
              FROM public.whatsapp_channels
             WHERE provider = 'baileys'`
         )
@@ -474,21 +710,55 @@ async function syncDesiredTenantSessions(): Promise<void> {
       if (r.desired_state === 'connected') {
         desiredConnected.add(r.tenant_id);
         const cur = activeSockets.get(r.tenant_id);
-        if (!cur) {
-          void startTenantSocket(r.tenant_id, r.pairing_phone ?? null);
-        } else if (!cur.connected && (cur.pairingPhone ?? null) !== (r.pairing_phone ?? null)) {
-          // Usuário trocou o método de pareamento (QR <-> Código 8 dígitos) antes de conectar
-          await stopTenantSocket(r.tenant_id);
+
+        if (cur) {
+          // Se estamos no modo fluid, a sessão já está conectada (não no meio de scan de QR)
+          // e um Daemon dedicado 24/7 entrou online, entregamos o lease suavemente ao Daemon
+          if (
+            RUNTIME_MODE !== 'daemon' &&
+            dedicatedDaemonActive &&
+            cur.connected &&
+            r.connection_state === 'connected'
+          ) {
+            await stopTenantSocket(r.tenant_id, { preserveChannelState: true });
+            continue;
+          }
+
+          // Renovar nosso lease no PostgreSQL
+          const renewed = await tryClaimOrRenewLease(r.tenant_id);
+          if (!renewed) {
+            await stopTenantSocket(r.tenant_id, { preserveChannelState: true });
+            continue;
+          }
+
+          // Usuário alternou entre QR Code e Código de 8 dígitos antes de conectar
+          if (!cur.connected && !cur.starting && (cur.pairingPhone ?? null) !== (r.pairing_phone ?? null)) {
+            await stopTenantSocket(r.tenant_id, { preserveChannelState: true });
+            void startTenantSocket(r.tenant_id, r.pairing_phone ?? null);
+          }
+        } else {
+          const leaseExpired =
+            !r.lease_owner ||
+            !r.lease_expires_at ||
+            new Date(r.lease_expires_at).getTime() < Date.now();
+
+          if (!leaseExpired) continue;
+
+          // Se um daemon dedicado está ativo, instâncias fluid deixam o daemon assumir primeiro
+          if (RUNTIME_MODE !== 'daemon' && dedicatedDaemonActive) {
+            continue;
+          }
+
           void startTenantSocket(r.tenant_id, r.pairing_phone ?? null);
         }
       } else if (activeSockets.has(r.tenant_id)) {
-        await stopTenantSocket(r.tenant_id);
+        await stopTenantSocket(r.tenant_id, { preserveChannelState: false });
       }
     }
 
-    for (const tenantId of activeSockets.keys()) {
+    for (const tenantId of Array.from(activeSockets.keys())) {
       if (!desiredConnected.has(tenantId)) {
-        await stopTenantSocket(tenantId);
+        await stopTenantSocket(tenantId, { preserveChannelState: false });
       }
     }
   } finally {
@@ -496,13 +766,10 @@ async function syncDesiredTenantSessions(): Promise<void> {
   }
 }
 
-async function drainOutboundQueues(): Promise<void> {
-  if (isDrainingQueues) return;
+export async function drainOutboundQueues(): Promise<void> {
+  if (isDrainingQueues || shuttingDown) return;
   isDrainingQueues = true;
   try {
-    const shouldHeartbeat = Date.now() - lastHeartbeatAt >= 20_000;
-    if (shouldHeartbeat) lastHeartbeatAt = Date.now();
-
     for (const [tenantId, entry] of activeSockets.entries()) {
       if (!entry.connected || !entry.socket) continue;
 
@@ -529,48 +796,358 @@ async function drainOutboundQueues(): Promise<void> {
           );
         }
       }
-
-      if (shouldHeartbeat) {
-        await db.withSystemTx(async (tx) => {
-          await tx.query(
-            `UPDATE public.whatsapp_channels SET worker_heartbeat_at = now() WHERE tenant_id = $1`,
-            [tenantId]
-          );
-        });
-      }
     }
   } finally {
     isDrainingQueues = false;
   }
 }
 
-export async function startWhatsAppWorker(): Promise<void> {
-  await db.init();
-  logger.info('PedeAí Persistent WhatsApp Worker started', {
-    engine: db.getEngineName(),
+/**
+ * Inicia o coordenador em nuvem embutido no servidor Express / Vercel Fluid Compute
+ * (sem exigir segundo terminal nem computador local ligado).
+ */
+export function ensureEmbeddedWhatsAppRuntime(): void {
+  if (embeddedStarted || process.env.NODE_ENV === 'test' || RUNTIME_MODE === 'daemon') {
+    return;
+  }
+  embeddedStarted = true;
+
+  void pulseWorkerNodeHeartbeat();
+  void syncDesiredTenantSessions();
+
+  syncIntervalTimer = setInterval(() => {
+    syncDesiredTenantSessions().catch((err) =>
+      logger.warn('Embedded cloud WhatsApp sync error', { err: String(err) })
+    );
+  }, 4_000);
+  syncIntervalTimer.unref?.();
+
+  queueIntervalTimer = setInterval(() => {
+    drainOutboundQueues().catch((err) =>
+      logger.warn('Embedded cloud WhatsApp queue error', { err: String(err) })
+    );
+  }, 2_000);
+  queueIntervalTimer.unref?.();
+}
+
+/**
+ * Chamado por `POST /whatsapp/connection/connect`:
+ * Garante que a sessão inicie imediatamente na nuvem (via Daemon se ativo, ou via Fluid Compute
+ * na própria instância se o Daemon não assumir em 3s) e aguarda o QR Code / Código de 8 dígitos
+ * ficar pronto para retornar direto ao navegador de qualquer computador/celular.
+ */
+export async function connectTenantInCloudAndWait(
+  tenantId: string,
+  pairingPhone: string | null,
+  timeoutMs = 13_500
+): Promise<{
+  connectionState: string;
+  qrCodeDataUrl: string | null;
+  pairingCode: string | null;
+  displayPhone: string | null;
+  lastError: string | null;
+}> {
+  if (process.env.NODE_ENV !== 'test') {
+    ensureEmbeddedWhatsAppRuntime();
+  }
+
+  const startedAt = Date.now();
+  const daemonOnline = await hasActiveDedicatedDaemon();
+
+  // Se já temos um socket antigo não conectado nesta instância com outro método de pareamento, reiniciar limpo
+  const existing = activeSockets.get(tenantId);
+  if (existing && !existing.connected) {
+    await stopTenantSocket(tenantId, { preserveChannelState: true });
+  }
+
+  if (process.env.NODE_ENV !== 'test' && !daemonOnline) {
+    void startTenantSocket(tenantId, pairingPhone);
+  }
+
+  let fallbackTriggered = !daemonOnline;
+
+  while (Date.now() - startedAt < timeoutMs) {
+    const ch = await db.withSystemTx(async (tx) => {
+      return (
+        await tx.query<{
+          connection_state: string;
+          qr_code_data_url: string | null;
+          pairing_code: string | null;
+          display_phone: string | null;
+          last_error: string | null;
+          lease_owner: string | null;
+          lease_expires_at: string | null;
+        }>(
+          `SELECT connection_state, qr_code_data_url, pairing_code, display_phone, last_error, lease_owner, lease_expires_at
+             FROM public.whatsapp_channels
+            WHERE tenant_id = $1
+            LIMIT 1`,
+          [tenantId]
+        )
+      ).rows[0];
+    });
+
+    if (!ch) break;
+
+    if (
+      ch.connection_state === 'connected' ||
+      (ch.connection_state === 'qr_ready' && (ch.qr_code_data_url || ch.pairing_code)) ||
+      (ch.connection_state === 'error' && ch.last_error)
+    ) {
+      return {
+        connectionState: ch.connection_state,
+        qrCodeDataUrl: ch.qr_code_data_url,
+        pairingCode: ch.pairing_code,
+        displayPhone: ch.display_phone,
+        lastError: ch.last_error,
+      };
+    }
+
+    // Se havia daemon registrado mas ele não assumiu o lease em 3.2s, assumimos na hora via Fluid Compute!
+    if (
+      process.env.NODE_ENV !== 'test' &&
+      !fallbackTriggered &&
+      Date.now() - startedAt >= 3_200
+    ) {
+      fallbackTriggered = true;
+      const leaseExpired =
+        !ch.lease_owner ||
+        !ch.lease_expires_at ||
+        new Date(ch.lease_expires_at).getTime() < Date.now();
+      if (leaseExpired) {
+        void startTenantSocket(tenantId, pairingPhone);
+      }
+    }
+
+    if (process.env.NODE_ENV === 'test') {
+      break;
+    }
+
+    await sleep(350);
+  }
+
+  const finalRow = await db.withSystemTx(async (tx) => {
+    return (
+      await tx.query<{
+        connection_state: string;
+        qr_code_data_url: string | null;
+        pairing_code: string | null;
+        display_phone: string | null;
+        last_error: string | null;
+      }>(
+        `SELECT connection_state, qr_code_data_url, pairing_code, display_phone, last_error
+           FROM public.whatsapp_channels
+          WHERE tenant_id = $1
+          LIMIT 1`,
+        [tenantId]
+      )
+    ).rows[0];
   });
 
+  return {
+    connectionState: finalRow?.connection_state ?? 'connecting',
+    qrCodeDataUrl: finalRow?.qr_code_data_url ?? null,
+    pairingCode: finalRow?.pairing_code ?? null,
+    displayPhone: finalRow?.display_phone ?? null,
+    lastError: finalRow?.last_error ?? null,
+  };
+}
+
+export async function disconnectTenantInCloud(
+  tenantId: string,
+  clearSession: boolean
+): Promise<void> {
+  await stopTenantSocket(tenantId, { preserveChannelState: false });
+  if (clearSession) {
+    await clearTenantAuthState(db, tenantId);
+  }
+}
+
+/**
+ * Mantém a instância Fluid Compute aquecida e com WebSocket ativo enquanto não houver
+ * um container Daemon dedicado segurando o lease (retorna imediatamente se o Daemon estiver ativo).
+ */
+export async function holdCloudPulseCycle(
+  tenantId: string,
+  maxHoldMs = 25_000
+): Promise<{ runtimeMode: 'daemon' | 'cloud_fluid'; heldMs: number; connectionState: string }> {
+  if (process.env.NODE_ENV === 'test') {
+    return { runtimeMode: 'cloud_fluid', heldMs: 0, connectionState: 'disconnected' };
+  }
+
+  ensureEmbeddedWhatsAppRuntime();
+  const started = Date.now();
+
+  if (await hasActiveDedicatedDaemon()) {
+    const row = await db.withSystemTx(async (tx) => {
+      return (
+        await tx.query<{ connection_state: string }>(
+          `SELECT connection_state FROM public.whatsapp_channels WHERE tenant_id = $1 LIMIT 1`,
+          [tenantId]
+        )
+      ).rows[0];
+    });
+    return {
+      runtimeMode: 'daemon',
+      heldMs: Date.now() - started,
+      connectionState: row?.connection_state ?? 'disconnected',
+    };
+  }
+
+  await syncDesiredTenantSessions();
+  await drainOutboundQueues();
+
+  while (Date.now() - started < maxHoldMs) {
+    const row = await db.withSystemTx(async (tx) => {
+      return (
+        await tx.query<{ desired_state: string; connection_state: string }>(
+          `SELECT desired_state, connection_state FROM public.whatsapp_channels WHERE tenant_id = $1 LIMIT 1`,
+          [tenantId]
+        )
+      ).rows[0];
+    });
+
+    if (!row || row.desired_state !== 'connected') {
+      return {
+        runtimeMode: 'cloud_fluid',
+        heldMs: Date.now() - started,
+        connectionState: row?.connection_state ?? 'disconnected',
+      };
+    }
+
+    if (activeSockets.has(tenantId)) {
+      await tryClaimOrRenewLease(tenantId);
+      await drainOutboundQueues();
+    } else {
+      await syncDesiredTenantSessions();
+    }
+
+    await sleep(2_500);
+  }
+
+  const endRow = await db.withSystemTx(async (tx) => {
+    return (
+      await tx.query<{ connection_state: string }>(
+        `SELECT connection_state FROM public.whatsapp_channels WHERE tenant_id = $1 LIMIT 1`,
+        [tenantId]
+      )
+    ).rows[0];
+  });
+
+  return {
+    runtimeMode: 'cloud_fluid',
+    heldMs: Date.now() - started,
+    connectionState: endRow?.connection_state ?? 'connecting',
+  };
+}
+
+export async function getCloudRuntimeInfo(): Promise<{
+  workerOnline: boolean;
+  runtimeMode: 'daemon' | 'cloud_fluid';
+}> {
+  const daemonActive = await hasActiveDedicatedDaemon();
+  return {
+    workerOnline: true,
+    runtimeMode: daemonActive ? 'daemon' : 'cloud_fluid',
+  };
+}
+
+function startDaemonHealthServer(): void {
+  const port = Number(process.env.PORT || 8080);
+  healthServer = http.createServer((req, res) => {
+    if (req.url === '/healthz' || req.url === '/') {
+      res.writeHead(shuttingDown ? 503 : 200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          status: shuttingDown ? 'shutting_down' : 'ok',
+          nodeId: NODE_ID,
+          mode: RUNTIME_MODE,
+          activeSessions: activeSockets.size,
+          uptimeSec: Math.round(process.uptime()),
+        })
+      );
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  healthServer.listen(port, '0.0.0.0', () => {
+    logger.info('WhatsApp Cloud Daemon liveness server listening', { port, nodeId: NODE_ID });
+  });
+}
+
+async function gracefulShutdown(signal: string): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info('Graceful shutdown initiated for WhatsApp Cloud Worker', {
+    signal,
+    nodeId: NODE_ID,
+    activeSessions: activeSockets.size,
+  });
+
+  if (syncIntervalTimer) clearInterval(syncIntervalTimer);
+  if (queueIntervalTimer) clearInterval(queueIntervalTimer);
+
+  const tenantIds = Array.from(activeSockets.keys());
+  await Promise.allSettled(
+    tenantIds.map((tid) => stopTenantSocket(tid, { preserveChannelState: true }))
+  );
+
+  try {
+    await db.withSystemTx(async (tx) => {
+      await tx.query(`DELETE FROM public.whatsapp_worker_nodes WHERE node_id = $1`, [NODE_ID]);
+    });
+  } catch {
+    // ignore
+  }
+
+  if (healthServer) {
+    await new Promise<void>((resolve) => healthServer!.close(() => resolve()));
+  }
+
+  await db.close().catch(() => undefined);
+  process.exit(0);
+}
+
+export async function startWhatsAppWorker(): Promise<void> {
+  await db.init();
+  logger.info('PedeAí Cloud WhatsApp Worker started', {
+    engine: db.getEngineName(),
+    mode: RUNTIME_MODE,
+    nodeId: NODE_ID,
+  });
+
+  if (RUNTIME_MODE === 'daemon') {
+    startDaemonHealthServer();
+  }
+
+  await pulseWorkerNodeHeartbeat();
   await syncDesiredTenantSessions();
 
-  setInterval(() => {
+  syncIntervalTimer = setInterval(() => {
     syncDesiredTenantSessions().catch((err) =>
       logger.error('Worker session sync error', { err: String(err) })
     );
-  }, 5_000);
+  }, 2_500);
 
-  setInterval(() => {
+  queueIntervalTimer = setInterval(() => {
     drainOutboundQueues().catch((err) =>
       logger.error('Worker outbound queue error', { err: String(err) })
     );
-  }, 2_000);
+  }, 1_500);
 }
 
-// Executar diretamente quando chamado via CLI (`npm run whatsapp:worker`)
 const isDirectEntry =
-  process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('whatsapp/worker.ts') ||
+  (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('whatsapp/worker.ts')) ||
   process.argv[1]?.replace(/\\/g, '/').endsWith('whatsapp/worker.js');
 
 if (isDirectEntry) {
+  process.on('SIGTERM', () => {
+    void gracefulShutdown('SIGTERM');
+  });
+  process.on('SIGINT', () => {
+    void gracefulShutdown('SIGINT');
+  });
   process.on('unhandledRejection', (reason) => {
     logger.error('Unhandled rejection in WhatsApp worker', { err: String(reason) });
   });

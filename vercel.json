@@ -4,8 +4,33 @@
   "outputDirectory": "dist/client",
   "functions": {
     "api/index.ts": {
-      "maxDuration": 30,
+      "maxDuration": 300,
       "includeFiles": "supabase/migrations/**"
+    }
+  },
+  "daemons": {
+    "whatsapp-worker": {
+      "root": ".",
+      "entrypoint": "Dockerfile.worker",
+      "instances": {
+        "iad1": 1
+      },
+      "resources": {
+        "requests": {
+          "memory": "1Gi"
+        }
+      },
+      "terminationGracePeriodSeconds": 30,
+      "livenessProbe": {
+        "httpGet": {
+          "port": 8080,
+          "path": "/healthz"
+        },
+        "initialDelaySeconds": 15,
+        "periodSeconds": 20,
+        "timeoutSeconds": 3,
+        "failureThreshold": 3
+      }
     }
   },
   "headers": [

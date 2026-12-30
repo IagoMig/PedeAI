@@ -10,6 +10,15 @@ import { loadRestaurantKnowledge } from './engine/restaurant-knowledge.js';
 import { normalizeText } from './engine/text-utils.js';
 import { enqueueOutboundMessage } from './message-queue.js';
 import { getOrGenerateMenuPdf } from './pdf-menu-generator.js';
+import {
+  connectTenantInCloudAndWait,
+  disconnectTenantInCloud,
+  drainOutboundQueues,
+  ensureEmbeddedWhatsAppRuntime,
+  getCloudRuntimeInfo,
+  holdCloudPulseCycle,
+  syncDesiredTenantSessions,
+} from './worker.js';
 
 export const whatsappTenantRouter = Router();
 export const whatsappWebhookRouter = Router();
@@ -106,8 +115,13 @@ whatsappTenantRouter.use(requireTenant);
 
 whatsappTenantRouter.get('/whatsapp/status', requirePermission('orders.view'), async (req, res, next) => {
   try {
+    ensureEmbeddedWhatsAppRuntime();
+    if (process.env.NODE_ENV !== 'test') {
+      void syncDesiredTenantSessions();
+    }
     const tenantId = req.auth!.activeTenantId!;
     const userId = req.auth!.userId;
+    const runtimeInfo = await getCloudRuntimeInfo();
     const planMeta = await db.withSystemTx(async (tx) => {
       return (
         await tx.query<{ plan_name: string; plan_slug: string; includes_ai: boolean }>(
@@ -161,14 +175,10 @@ whatsappTenantRouter.get('/whatsapp/status', requirePermission('orders.view'), a
         )
       ).rows[0];
 
-      const workerHeartbeat = channel?.worker_heartbeat_at
-        ? new Date(String(channel.worker_heartbeat_at)).getTime()
-        : 0;
-      const workerOnline = workerHeartbeat > 0 && Date.now() - workerHeartbeat < 45_000;
-
       return {
         channel,
-        workerOnline,
+        workerOnline: runtimeInfo.workerOnline,
+        runtimeMode: runtimeInfo.runtimeMode,
         settings: knowledge?.settings ?? null,
         restaurantSummary: knowledge
           ? {
@@ -198,12 +208,13 @@ whatsappTenantRouter.get('/whatsapp/status', requirePermission('orders.view'), a
   }
 });
 
-// Solicitar conexão do WhatsApp via Worker Persistente Baileys (QR Code ou Código de 8 dígitos por telefone)
+// Solicitar conexão do WhatsApp 100% em Nuvem (QR Code ou Código de 8 dígitos por telefone, sem máquina local)
 whatsappTenantRouter.post('/whatsapp/connection/connect', requirePermission('orders.view'), async (req, res, next) => {
   try {
     const parsed = z
       .object({
         pairingPhone: z.string().max(30).optional().nullable(),
+        resetSession: z.boolean().optional(),
       })
       .parse(req.body ?? {});
     const tenantId = req.auth!.activeTenantId!;
@@ -222,6 +233,10 @@ whatsappTenantRouter.post('/whatsapp/connection/connect', requirePermission('ord
         digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
     }
 
+    if (parsed.resetSession) {
+      await disconnectTenantInCloud(tenantId, true);
+    }
+
     await db.withTenantTx({ userId, tenantId }, async (tx) => {
       await tx.query(
         `INSERT INTO public.whatsapp_channels (tenant_id, provider, status, connection_state, desired_state, pairing_phone, pairing_code, qr_code_raw, qr_code_data_url, last_error)
@@ -230,7 +245,7 @@ whatsappTenantRouter.post('/whatsapp/connection/connect', requirePermission('ord
            SET provider = 'baileys',
                desired_state = 'connected',
                connection_state = CASE
-                 WHEN public.whatsapp_channels.connection_state = 'connected' THEN 'connected'
+                 WHEN public.whatsapp_channels.connection_state = 'connected' AND NOT $3::boolean THEN 'connected'
                  ELSE 'connecting'
                END,
                pairing_phone = $2,
@@ -239,16 +254,41 @@ whatsappTenantRouter.post('/whatsapp/connection/connect', requirePermission('ord
                qr_code_data_url = NULL,
                last_error = NULL,
                updated_at = now()`,
-        [tenantId, normalizedPairingPhone]
+        [tenantId, normalizedPairingPhone, Boolean(parsed.resetSession)]
       );
     });
+
+    const cloudResult = await connectTenantInCloudAndWait(
+      tenantId,
+      normalizedPairingPhone,
+      13_500
+    );
+
     res.json({
       ok: true,
       mode: normalizedPairingPhone ? 'pairing_code' : 'qr_code',
-      message: normalizedPairingPhone
-        ? 'Solicitação enviada. O código de 8 dígitos aparecerá em poucos segundos.'
-        : 'Conexão solicitada ao worker persistente. Aguarde o QR Code aparecer em instantes.',
+      ...cloudResult,
+      message:
+        cloudResult.connectionState === 'connected'
+          ? 'WhatsApp conectado na nuvem com sucesso!'
+          : normalizedPairingPhone
+            ? cloudResult.pairingCode
+              ? 'Código de 8 dígitos gerado na nuvem. Digite-o no seu WhatsApp.'
+              : 'Gerando código de 8 dígitos na nuvem...'
+            : cloudResult.qrCodeDataUrl
+              ? 'QR Code gerado na nuvem. Escaneie no WhatsApp do restaurante.'
+              : 'Iniciando conexão na nuvem...',
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+whatsappTenantRouter.get('/whatsapp/cloud-pulse', requirePermission('orders.view'), async (req, res, next) => {
+  try {
+    const tenantId = req.auth!.activeTenantId!;
+    const pulse = await holdCloudPulseCycle(tenantId, 24_000);
+    res.json({ ok: true, ...pulse });
   } catch (err) {
     next(err);
   }
@@ -269,14 +309,15 @@ whatsappTenantRouter.post('/whatsapp/connection/disconnect', requirePermission('
                 qr_code_data_url = NULL,
                 pairing_phone = NULL,
                 pairing_code = NULL,
+                lease_owner = NULL,
+                lease_mode = NULL,
+                lease_expires_at = NULL,
                 updated_at = now()
           WHERE tenant_id = $1`,
         [tenantId]
       );
     });
-    if (clearSession) {
-      await clearTenantAuthState(db, tenantId);
-    }
+    await disconnectTenantInCloud(tenantId, Boolean(clearSession));
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -610,7 +651,7 @@ whatsappTenantRouter.post('/whatsapp/conversations/:id/reply', requirePermission
         [req.params.id, tenantId, userId]
       );
 
-      // Enfileira envio real para o WhatsApp via Worker Persistente quando a conversa é do WhatsApp real
+      // Enfileira envio real para o WhatsApp na nuvem quando a conversa é do WhatsApp real
       if (conv.channel === 'whatsapp') {
         await enqueueOutboundMessage(tx, {
           tenantId,
@@ -622,6 +663,9 @@ whatsappTenantRouter.post('/whatsapp/conversations/:id/reply', requirePermission
         });
       }
     });
+    if (process.env.NODE_ENV !== 'test') {
+      void drainOutboundQueues();
+    }
     res.status(201).json({ ok: true });
   } catch (err) {
     next(err);

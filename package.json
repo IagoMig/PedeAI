@@ -11,7 +11,7 @@
     "build:client": "vite build",
     "build:server": "tsc -p tsconfig.server.json",
     "build:print-bridge": "powershell -NoProfile -ExecutionPolicy Bypass -File apps/print-bridge/windows/build.ps1",
-    "start": "node dist/server/index.js",
+    "start": "node dist/server/server/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -19,7 +19,7 @@
     "db:seed:demo": "tsx scripts/seed-demo.ts",
     "print-bridge:dev": "tsx apps/print-bridge/src/bridge-daemon.ts",
     "whatsapp:worker": "tsx src/server/modules/whatsapp/worker.ts",
-    "whatsapp:worker:start": "node dist/server/modules/whatsapp/worker.js"
+    "whatsapp:worker:start": "node dist/server/server/modules/whatsapp/worker.js"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",

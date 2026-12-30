@@ -19,7 +19,11 @@ import { logger } from '../../lib/logger.js';
 export async function usePostgresAuthState(
   database: PedeAiDatabase,
   tenantId: string
-): Promise<{ state: AuthenticationState; saveCreds: () => Promise<void> }> {
+): Promise<{
+  state: AuthenticationState;
+  saveCreds: () => Promise<void>;
+  flushNow: () => Promise<void>;
+}> {
   const cache = new Map<string, unknown>();
   const initialRows = await database.withSystemTx(async (tx) => {
     return (
@@ -153,6 +157,13 @@ export async function usePostgresAuthState(
     saveCreds: async () => {
       cache.set('creds', creds);
       pendingWrites.set('creds', creds);
+      await flushNow();
+    },
+    flushNow: async () => {
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
       await flushNow();
     },
   };

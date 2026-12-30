@@ -278,7 +278,29 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
     const poll = setInterval(() => {
       loadNotifications(true);
     }, 6000);
+
+    // Mantém eventual sessão WhatsApp aquecida na nuvem em qualquer tela do painel caso não haja Daemon 24/7
+    let pulseStopped = false;
+    const keepWhatsAppCloudWarm = async () => {
+      while (!pulseStopped) {
+        try {
+          const st = await apiFetch<{ channel?: { desired_state?: string }; runtimeMode?: string }>(
+            '/api/v1/tenant/whatsapp/status'
+          );
+          if (pulseStopped || st?.runtimeMode === 'daemon' || st?.channel?.desired_state !== 'connected') {
+            break;
+          }
+          const p = await apiFetch<{ runtimeMode?: string }>('/api/v1/tenant/whatsapp/cloud-pulse');
+          if (pulseStopped || p?.runtimeMode === 'daemon') break;
+        } catch {
+          break;
+        }
+      }
+    };
+    void keepWhatsAppCloudWarm();
+
     return () => {
+      pulseStopped = true;
       clearInterval(poll);
       es.close();
     };

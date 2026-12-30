@@ -924,4 +924,48 @@ describe('PedeAí Atendente Inteligente de WhatsApp — Cenários Obrigatórios 
     expect(res2.replies[0]).toMatch(/Brócolis com Bacon e Alho Poró/i);
     expect(res2.replies[0]).not.toMatch(/Adicionei.*Batata Frita/i);
   });
+
+  it('Coordenação em nuvem (0020): leases distribuídos impedem disputa de sessão e whatsapp_worker_nodes respeita RLS', async () => {
+    await testDb.withSystemTx(async (tx) => {
+      await tx.query(
+        `INSERT INTO public.whatsapp_worker_nodes (node_id, runtime_mode, region, active_sessions)
+         VALUES ('daemon:iad1:testnode', 'daemon', 'iad1', 1)
+         ON CONFLICT (node_id) DO UPDATE SET last_heartbeat_at = now()`
+      );
+      await tx.query(
+        `INSERT INTO public.whatsapp_channels (tenant_id, provider, status, connection_state, desired_state, lease_owner, lease_mode, lease_expires_at)
+         VALUES ($1, 'baileys', 'awaiting_credentials', 'connecting', 'connected', 'daemon:iad1:testnode', 'daemon', now() + interval '35 seconds')
+         ON CONFLICT (tenant_id) DO UPDATE
+           SET desired_state = 'connected',
+               lease_owner = 'daemon:iad1:testnode',
+               lease_mode = 'daemon',
+               lease_expires_at = now() + interval '35 seconds'`,
+        [tenantAId]
+      );
+    });
+
+    // Outra instância tentando reclamar o lease enquanto ele está válido não consegue sobrescrever
+    const stolen = await testDb.withSystemTx(async (tx) => {
+      const r = await tx.query(
+        `UPDATE public.whatsapp_channels
+            SET lease_owner = 'fluid:iad1:other'
+          WHERE tenant_id = $1
+            AND (lease_owner IS NULL OR lease_owner = 'fluid:iad1:other' OR lease_expires_at < now())
+          RETURNING tenant_id`,
+        [tenantAId]
+      );
+      return r.rowCount;
+    });
+    expect(stolen).toBe(0);
+
+    // Tenant comum autenticado não enxerga a tabela global whatsapp_worker_nodes (RLS FORCE bloqueia)
+    const tenantVisibleNodes = await testDb.withTenantTx(
+      { userId: userAId, tenantId: tenantAId },
+      async (tx) => {
+        const r = await tx.query('SELECT * FROM public.whatsapp_worker_nodes');
+        return r.rows.length;
+      }
+    );
+    expect(tenantVisibleNodes).toBe(0);
+  });
 });

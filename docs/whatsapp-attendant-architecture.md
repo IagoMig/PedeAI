@@ -1,71 +1,23 @@
-# PedeAí — Arquitetura e Operação do Atendente Inteligente de WhatsApp
+# PedeAí / Pedi — Arquitetura em Nuvem do Atendente de WhatsApp (Zero Máquina Local)
 
-## 1. Visão Geral da Arquitetura
+## 1. Visão Geral
 
-O Atendente Inteligente de WhatsApp do PedeAí funciona **sem APIs externas de IA** (sem OpenAI, Gemini, Claude, Groq, OpenRouter ou Hugging Face). Ele utiliza um motor próprio e modular de interpretação de linguagem natural em português brasileiro (`src/server/modules/whatsapp/engine/`), conectado diretamente ao banco de dados oficial do PedeAí (PostgreSQL / Supabase).
+A conexão de WhatsApp do Pedi opera **100% em nuvem**, podendo ser pareada (via QR Code ou Código de 8 dígitos) e utilizada a partir de **qualquer computador, tablet ou celular**, sem depender de nenhum computador local ligado.
 
-### Separação de Infraestrutura (Vercel + Supabase + Worker Persistente)
+### Arquitetura Dual-Engine em Nuvem
 
-- **Vercel (Serverless / Web)**:
-  - Hospeda o frontend React (`/app/whatsapp`, `/app/whatsapp/configuracoes`), rotas REST serverless e endpoints de webhook.
-  - **Importante**: Funções serverless da Vercel NÃO mantêm conexões WebSocket contínuas com o WhatsApp.
-- **Supabase / PostgreSQL**:
-  - Persiste sessões isoladas do Baileys (`whatsapp_auth_state`), canais (`whatsapp_channels`), conversas (`conversations`), mensagens (`messages`), estado/memória/carrinho (`bot_sessions`), configurações (`chatbot_settings`), sinônimos (`chatbot_synonyms`), fila com retry/DLQ (`chatbot_message_queue`) e auditoria (`chatbot_events`).
-  - Isolamento estrito por `tenant_id` com `ENABLE ROW LEVEL SECURITY` e `FORCE ROW LEVEL SECURITY`.
-- **Worker Persistente (`src/server/modules/whatsapp/worker.ts`)**:
-  - Processo Node.js contínuo responsável por manter um socket Baileys **isolado por restaurante**, gerar QR Codes, reconectar automaticamente, agrupar mensagens consecutivas (`MessageDebouncer`), executar o motor conversacional, enviar o PDF oficial do cardápio e drenar a fila de envios/notificações de status.
+1. **Container 24/7 na Vercel (`Vercel Daemons` via `Dockerfile.worker` em `vercel.json`)**:
+   - Declarado na chave `daemons.whatsapp-worker` do `vercel.json` na região `iad1` (próxima ao banco Supabase PostgreSQL).
+   - Mantém os WebSockets do WhatsApp (`@whiskeysockets/baileys`) ativos 24/7 na infraestrutura da Vercel, com `livenessProbe` HTTP interno em `:8080/healthz` e encerramento gracioso (`SIGTERM`) que descarrega todas as chaves criptográficas no PostgreSQL antes de liberar o lease.
+2. **Motor Autônomo Embutido no Backend (`Vercel Fluid Compute` com `maxDuration: 300`)**:
+   - Incorporado automaticamente ao servidor da API (`api/index.ts` e `src/server/index.ts`).
+   - Sempre que nenhum container `daemon` dedicado estiver segurando o lease no PostgreSQL (por exemplo, em ambientes Preview, durante rollouts ou no desenvolvimento em terminal único), a própria instância Fluid Compute assume o lease automaticamente, conecta ao WhatsApp direto da nuvem e retorna o QR Code ou Código de 8 dígitos na resposta HTTP em poucos segundos.
+3. **Coordenação Distribuída por Leases no PostgreSQL (`0020_whatsapp_cloud_runtime.sql`)**:
+   - A tabela `public.whatsapp_worker_nodes` e as colunas `lease_owner`, `lease_mode` e `lease_expires_at` em `public.whatsapp_channels` garantem exclusão mútua entre instâncias para evitar conflitos `connectionReplaced` (`440`).
+   - Todas as credenciais Signal por restaurante ficam isoladas em `public.whatsapp_auth_state` com `ENABLE ROW LEVEL SECURITY` e `FORCE ROW LEVEL SECURITY`.
 
----
+## 2. Operação no Painel
 
-## 2. Como Executar Localmente
-
-1. Instale as dependências:
-   ```powershell
-   npm.cmd install
-   ```
-2. Aplique as migrations no PostgreSQL / Supabase (ou PGlite local):
-   ```powershell
-   npm.cmd run db:migrate
-   ```
-3. Em um terminal, inicie a plataforma web + API:
-   ```powershell
-   npm.cmd run dev
-   ```
-4. Em outro terminal, inicie o Worker Persistente do WhatsApp:
-   ```powershell
-   npm.cmd run whatsapp:worker
-   ```
-5. No painel do restaurante, acesse **WhatsApp → Conexão e Status**, clique em **Conectar WhatsApp** e escaneie o QR Code no aplicativo do WhatsApp.
-
----
-
-## 3. Como Hospedar o Worker Persistente em Produção
-
-O worker deve rodar em um provedor com suporte a processos persistentes (sem exigir computador local ligado), como **Railway**, **Render (Background Worker)**, **Fly.io** ou **VPS Linux/Docker**:
-
-1. Configure as mesmas variáveis de ambiente do backend principal:
-   - `DATABASE_URL` (string de conexão PostgreSQL do Supabase com permissões de serviço para o worker)
-   - `UPLOAD_DIR` (diretório gravável para cache de PDFs do cardápio, ex: `/tmp/pedeai-uploads` ou volume persistente)
-   - `BAILEYS_LOG_LEVEL` (opcional, padrão `silent`)
-2. Comando de build:
-   ```bash
-   npm ci && npm run build:server
-   ```
-3. Comando de start do worker:
-   ```bash
-   npm run whatsapp:worker:start
-   ```
-
----
-
-## 4. Aviso sobre Integração Não Oficial e Migração Futura
-
-- A biblioteca `@whiskeysockets/baileys` conecta-se via protocolo Web não oficial do WhatsApp. O uso desse método pode violar os Termos de Serviço do WhatsApp e está sujeito a desconexões ou bloqueios pelo provedor.
-- Não há qualquer mecanismo para burlar limites ou bloqueios do WhatsApp.
-- Toda a inteligência conversacional (`src/server/modules/whatsapp/engine/*`) é completamente desacoplada do transporte Baileys, e o webhook oficial da Meta (`/api/v1/webhooks/whatsapp/meta` com verificação HMAC-SHA256) já está integrado ao mesmo motor, permitindo migração transparente para a **WhatsApp Business Cloud API Oficial** quando desejado.
-
----
-
-## 5. Melhoria Opcional com Modelo Open-Source Auto-Hospedado
-
-O funcionamento completo **não exige** nenhum modelo de linguagem externo ou local. Caso no futuro o PedeAí deseje acoplar um classificador semântico open-source rodando em infraestrutura própria (ex: serviço HTTP interno com ONNX/Transformers em rede privada), basta plugá-lo como enriquecedor opcional antes de `classifyMessage()` em `src/server/modules/whatsapp/engine/intent-classifier.ts`, mantendo todas as validações de cardápio, preços, estoque, taxas e confirmação 100% determinísticas no backend.
+1. Acesse `/app/whatsapp` de qualquer navegador ou dispositivo.
+2. Clique em **Conectar WhatsApp** para gerar o QR Code na nuvem, ou informe o telefone com DDD em **Conectar sem QR Code (Código de 8 dígitos)** e clique em **Gerar código**.
+3. Escaneie o QR Code ou digite o código de 8 dígitos no celular do restaurante. A sessão fica salva no PostgreSQL em nuvem e reconecta automaticamente.

@@ -111,8 +111,9 @@ export function WhatsAppPage() {
   const [simCart, setSimCart] = useState<any>(null);
   const [simSending, setSimSending] = useState(false);
 
-  // Pareamento por código de 8 dígitos (sem câmera / QR Code)
+  // Pareamento em nuvem (QR Code ou Código de 8 dígitos sem máquina local)
   const [pairingPhone, setPairingPhone] = useState('');
+  const [requestingQr, setRequestingQr] = useState(false);
   const [requestingPairing, setRequestingPairing] = useState(false);
 
   // Configurações do chatbot
@@ -180,17 +181,48 @@ export function WhatsAppPage() {
     }
     const timer = setInterval(() => {
       void loadStatus();
-    }, 4000);
+    }, 3000);
     return () => clearInterval(timer);
   }, [status?.channel?.connection_state]);
 
-  async function requestConnect() {
+  // Pulso automático em nuvem quando operando via Fluid Compute (para sem custo se o Daemon 24/7 estiver ativo)
+  useEffect(() => {
+    const desired = status?.channel?.desired_state;
+    const mode = status?.runtimeMode;
+    if (desired !== 'connected' || mode === 'daemon') {
+      return;
+    }
+    let cancelled = false;
+    const loop = async () => {
+      while (!cancelled) {
+        try {
+          const res = await apiFetch<{ runtimeMode?: string }>('/api/v1/tenant/whatsapp/cloud-pulse');
+          if (cancelled || res?.runtimeMode === 'daemon') break;
+        } catch {
+          if (cancelled) break;
+          await new Promise((r) => setTimeout(r, 4000));
+        }
+      }
+    };
+    void loop();
+    return () => {
+      cancelled = true;
+    };
+  }, [status?.channel?.desired_state, status?.runtimeMode]);
+
+  async function requestConnect(resetSession = false) {
+    setRequestingQr(true);
     try {
-      await apiFetch('/api/v1/tenant/whatsapp/connection/connect', { method: 'POST', json: {} });
-      toast('Conexão solicitada ao worker persistente. Aguarde o QR Code.', 'info');
+      const res = await apiFetch<any>('/api/v1/tenant/whatsapp/connection/connect', {
+        method: 'POST',
+        json: { resetSession },
+      });
+      toast(res?.message || 'QR Code gerado na nuvem.', 'info');
       await loadStatus();
     } catch (err: any) {
       toast(err.message, 'error');
+    } finally {
+      setRequestingQr(false);
     }
   }
 
@@ -203,11 +235,11 @@ export function WhatsAppPage() {
     }
     setRequestingPairing(true);
     try {
-      await apiFetch('/api/v1/tenant/whatsapp/connection/connect', {
+      const res = await apiFetch<any>('/api/v1/tenant/whatsapp/connection/connect', {
         method: 'POST',
-        json: { pairingPhone: digits },
+        json: { pairingPhone: digits, resetSession: true },
       });
-      toast('Gerando código de 8 dígitos... Aguarde alguns segundos.', 'info');
+      toast(res?.message || 'Código de 8 dígitos gerado na nuvem.', 'info');
       await loadStatus();
     } catch (err: any) {
       toast(err.message, 'error');
@@ -511,13 +543,15 @@ export function WhatsAppPage() {
               </div>
               <p className="text-sm text-[#6B6B6B]">
                 {status?.channel?.display_phone
-                  ? `Número conectado: +${status.channel.display_phone}`
-                  : 'Conecte o WhatsApp deste restaurante escaneando o QR Code gerado pelo worker persistente.'}
+                  ? `Número conectado na nuvem: +${status.channel.display_phone}`
+                  : 'Conecte o WhatsApp deste restaurante direto pelo navegador em qualquer computador ou celular, sem precisar deixar nenhuma máquina ligada.'}
               </p>
               <p className="text-xs text-[#6B6B6B]">
-                Worker persistente:{' '}
-                <span className={status?.workerOnline ? 'text-[#1F6E4A] font-semibold' : 'text-[#6B6B6B]'}>
-                  {status?.workerOnline ? 'Online' : 'Aguardando execução (npm run whatsapp:worker)'}
+                Infraestrutura em nuvem:{' '}
+                <span className="text-[#1F6E4A] font-semibold">
+                  {status?.runtimeMode === 'daemon'
+                    ? 'Ativa 24/7 (Container Dedicado)'
+                    : 'Ativa na Nuvem (Autônoma)'}
                 </span>
               </p>
             </div>
@@ -530,13 +564,31 @@ export function WhatsAppPage() {
                 </Button>
               )}
               {connState === 'connected' ? (
-                <Button variant="secondary" size="sm" onClick={() => requestDisconnect(false)}>
-                  Desconectar
-                </Button>
+                <>
+                  <Button variant="secondary" size="sm" onClick={() => requestDisconnect(false)}>
+                    Desconectar
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => requestDisconnect(true)}>
+                    Trocar número
+                  </Button>
+                </>
               ) : (
-                <Button size="sm" onClick={requestConnect}>
-                  <QrCode className="h-3.5 w-3.5" /> Conectar WhatsApp
-                </Button>
+                <>
+                  {connState === 'qr_ready' && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={requestingQr}
+                      onClick={() => requestConnect(true)}
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> Novo QR Code
+                    </Button>
+                  )}
+                  <Button size="sm" disabled={requestingQr} onClick={() => requestConnect(false)}>
+                    <QrCode className="h-3.5 w-3.5" />{' '}
+                    {requestingQr ? 'Gerando QR na nuvem...' : 'Conectar WhatsApp'}
+                  </Button>
+                </>
               )}
             </div>
           </div>
@@ -627,26 +679,25 @@ export function WhatsAppPage() {
             </div>
           )}
 
-          {connState === 'connecting' && !status?.channel?.qr_code_data_url && (
+          {connState === 'connecting' && !status?.channel?.qr_code_data_url && !status?.channel?.pairing_code && (
             <div className="p-6 bg-[#FAF9F7] space-y-2">
               <p className="text-sm font-bold text-[#252525]">
-                {status?.workerOnline
-                  ? 'Gerando QR Code do WhatsApp...'
-                  : 'Aguardando Worker Persistente do WhatsApp para gerar o QR Code'}
+                Iniciando sessão do WhatsApp na nuvem...
               </p>
               <p className="text-xs text-[#6B6B6B]">
-                {status?.workerOnline
-                  ? 'O worker está ativo e iniciando a sessão isolada deste restaurante. O QR Code aparecerá em poucos segundos.'
-                  : 'A Vercel serverless não mantém conexões WebSocket contínuas do WhatsApp. Para gerar o QR Code real e manter a sessão conectada, execute o worker persistente (em Railway, Render, Fly.io, VPS ou localmente) conectado ao mesmo DATABASE_URL:'}
+                O servidor em nuvem está preparando o pareamento seguro deste restaurante. O QR Code ou código de 8 dígitos aparecerá automaticamente em poucos segundos.
               </p>
-              {!status?.workerOnline && (
-                <code className="block rounded-xl bg-white border border-[#E5E3DF] px-3 py-2 text-xs text-[#702C3B] font-mono">
-                  npm run whatsapp:worker
-                </code>
-              )}
-              <div className="pt-1">
+              <div className="pt-1 flex items-center gap-2">
                 <Button variant="secondary" size="sm" onClick={loadStatus}>
-                  <RefreshCw className="h-3.5 w-3.5" /> Verificar novamente
+                  <RefreshCw className="h-3.5 w-3.5" /> Atualizar agora
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={requestingQr}
+                  onClick={() => requestConnect(true)}
+                >
+                  Reiniciar pareamento
                 </Button>
               </div>
             </div>

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import PDFDocument from 'pdfkit';
 import type { DbClient } from '../../db/index.js';
@@ -267,15 +268,24 @@ export async function getOrGenerateMenuPdf(
   }
 
   const uploadBase = path.resolve(
-    process.env.UPLOAD_DIR || (process.env.VERCEL ? '/tmp/pedeai-uploads' : './data/uploads')
+    process.env.UPLOAD_DIR ||
+      (process.env.VERCEL || process.env.WHATSAPP_RUNTIME_MODE === 'daemon'
+        ? path.join(os.tmpdir(), 'pedeai-uploads')
+        : './data/uploads')
   );
   const menuDir = path.join(uploadBase, 'menus', tenantId);
-  fs.mkdirSync(menuDir, { recursive: true });
+  let canWriteDisk = true;
+  try {
+    fs.mkdirSync(menuDir, { recursive: true });
+  } catch {
+    canWriteDisk = false;
+  }
 
   const targetPath = path.join(menuDir, `cardapio-${knowledge.menuHash}.pdf`);
 
   // Verificar cache válido pelo hash do cardápio
   if (
+    canWriteDisk &&
     !forceRegenerate &&
     knowledge.settings.menuPdfHash === knowledge.menuHash &&
     knowledge.settings.menuPdfPath &&
@@ -291,7 +301,13 @@ export async function getOrGenerateMenuPdf(
   }
 
   const buffer = await renderMenuPdfBuffer(knowledge);
-  fs.writeFileSync(targetPath, buffer);
+  if (canWriteDisk) {
+    try {
+      fs.writeFileSync(targetPath, buffer);
+    } catch {
+      canWriteDisk = false;
+    }
+  }
 
   await tx.query(
     `INSERT INTO public.chatbot_settings (tenant_id, menu_pdf_hash, menu_pdf_path, menu_pdf_version, menu_pdf_generated_at)
