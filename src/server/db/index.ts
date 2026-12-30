@@ -60,8 +60,8 @@ export class PedeAiDatabase {
       const pool = new pg.Pool({
         connectionString,
         ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
-        max: process.env.VERCEL ? 2 : 5,
-        idleTimeoutMillis: process.env.VERCEL ? 10_000 : 30_000,
+        max: process.env.VERCEL ? 4 : 6,
+        idleTimeoutMillis: process.env.VERCEL ? 15_000 : 30_000,
         connectionTimeoutMillis: 10_000,
         allowExitOnIdle: Boolean(process.env.VERCEL),
       });
@@ -138,11 +138,27 @@ export class PedeAiDatabase {
         const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
         if (this.mode === 'pglite' && this.pglite) {
           await this.pglite.exec(sql);
+          await tx.query('INSERT INTO public._schema_migrations (filename) VALUES ($1)', [file]);
+          logger.info('Applied PostgreSQL migration', { file });
         } else {
-          await tx.query(sql);
+          await tx.query('SAVEPOINT sp_migration');
+          try {
+            await tx.query(sql);
+            await tx.query('INSERT INTO public._schema_migrations (filename) VALUES ($1)', [file]);
+            await tx.query('RELEASE SAVEPOINT sp_migration');
+            logger.info('Applied PostgreSQL migration', { file });
+          } catch (err: any) {
+            await tx.query('ROLLBACK TO SAVEPOINT sp_migration');
+            if (err?.code === '42501') {
+              logger.warn(
+                'Skipping runtime DDL migration (least-privilege DB role without CREATE on schema public); apply via Supabase migration',
+                { file }
+              );
+              continue;
+            }
+            throw err;
+          }
         }
-        await tx.query('INSERT INTO public._schema_migrations (filename) VALUES ($1)', [file]);
-        logger.info('Applied PostgreSQL migration', { file });
       }
     });
   }

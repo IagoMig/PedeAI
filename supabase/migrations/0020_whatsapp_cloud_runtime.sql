@@ -25,6 +25,14 @@ CREATE POLICY platform_admin_worker_nodes_policy ON public.whatsapp_worker_nodes
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.whatsapp_worker_nodes TO app_authenticated, app_platform_admin;
 
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pedeai_vercel_app') THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON public.whatsapp_worker_nodes TO pedeai_vercel_app;
+  END IF;
+END
+$$;
+
 ALTER TABLE public.whatsapp_channels
   ADD COLUMN IF NOT EXISTS lease_owner TEXT,
   ADD COLUMN IF NOT EXISTS lease_mode TEXT,
