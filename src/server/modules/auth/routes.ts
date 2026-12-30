@@ -191,7 +191,15 @@ export async function provisionRestaurantDefaults(
     [tenantId, process.env.META_WHATSAPP_VERIFY_TOKEN || 'pedeai-verify-token']
   );
 
-  const targetSlug = process.env.NODE_ENV === 'test' ? 'free' : 'pro';
+  const trialDaysSetting = await tx
+    .query(
+      `SELECT value FROM public.platform_settings WHERE key = 'default_trial_days' LIMIT 1`
+    )
+    .catch(() => ({ rows: [] as Array<{ value: unknown }> }));
+  const parsedTrialDays = Number(trialDaysSetting.rows[0]?.value ?? 60);
+  const effectiveTrialDays = Number.isFinite(parsedTrialDays) && parsedTrialDays > 0 ? parsedTrialDays : 60;
+
+  const targetSlug = 'free';
   const planRes = await tx.query(
     `SELECT id FROM public.plans WHERE slug = $1 LIMIT 1`,
     [targetSlug]
@@ -200,12 +208,18 @@ export async function provisionRestaurantDefaults(
     ? planRes
     : await tx.query(`SELECT id FROM public.plans WHERE is_public = true ORDER BY sort_order ASC LIMIT 1`);
   if (fallbackPlanRes.rows[0]) {
-    const subStatus = targetSlug === 'pro' ? 'active' : 'trial';
     await tx.query(
-      `INSERT INTO public.subscriptions (tenant_id, plan_id, status, provider, trial_ends_at, current_period_end)
-       VALUES ($1, $2, $3, 'sandbox_local', now() + interval '2 months', now() + interval '2 months')
+      `INSERT INTO public.subscriptions (
+         tenant_id, plan_id, status, provider, trial_started_at, trial_ends_at, current_period_start, current_period_end
+       )
+       VALUES (
+         $1, $2, 'trial', 'free_trial', now(),
+         now() + ($3::text || ' days')::interval,
+         now(),
+         now() + ($3::text || ' days')::interval
+       )
        ON CONFLICT (tenant_id) DO NOTHING`,
-      [tenantId, fallbackPlanRes.rows[0].id, subStatus]
+      [tenantId, fallbackPlanRes.rows[0].id, String(effectiveTrialDays)]
     );
   }
 }
@@ -230,8 +244,10 @@ authRouter.post('/login', async (req, res, next) => {
         status: string;
         mfa_enabled: boolean;
         mfa_secret: string | null;
+        must_change_password: boolean;
       }>(
-        `SELECT id, email, password_hash, full_name, status, mfa_enabled, mfa_secret
+        `SELECT id, email, password_hash, full_name, status, mfa_enabled, mfa_secret,
+                COALESCE(must_change_password, false) AS must_change_password
            FROM public.users
           WHERE email = $1
           LIMIT 1`,
@@ -256,8 +272,12 @@ authRouter.post('/login', async (req, res, next) => {
       );
       const activeTenantId = membRes.rows[0]?.tenant_id ?? null;
 
-      const adminRes = await tx.query('SELECT id FROM public.platform_admins WHERE user_id = $1', [user.id]);
+      const adminRes = await tx.query<{ id: string; access_level: string }>(
+        'SELECT id, access_level FROM public.platform_admins WHERE user_id = $1 LIMIT 1',
+        [user.id]
+      );
       const isPlatformAdmin = adminRes.rows.length > 0;
+      const platformAccessLevel = adminRes.rows[0]?.access_level ?? null;
 
       const sessionToken = generateOpaqueToken(32);
       await tx.query(
@@ -279,6 +299,8 @@ authRouter.post('/login', async (req, res, next) => {
         fullName: user.full_name,
         activeTenantId,
         isPlatformAdmin,
+        platformAccessLevel,
+        mustChangePassword: Boolean(user.must_change_password),
       };
     });
 
@@ -293,6 +315,8 @@ authRouter.post('/login', async (req, res, next) => {
       fullName: result.fullName,
       activeTenantId: result.activeTenantId,
       isPlatformAdmin: result.isPlatformAdmin,
+      platformAccessLevel: result.platformAccessLevel,
+      mustChangePassword: result.mustChangePassword,
     });
   } catch (err) {
     next(err);
@@ -326,7 +350,9 @@ authRouter.get('/me', (req, res) => {
       fullName: req.auth.fullName,
       emailVerified: req.auth.emailVerified,
       mfaEnabled: req.auth.mfaEnabled,
+      mustChangePassword: req.auth.mustChangePassword,
       activeTenantId: req.auth.activeTenantId,
+      activeTenantPlatformStatus: req.auth.activeTenantPlatformStatus,
       activeRoleSlug: req.auth.activeRoleSlug,
       activeRoleName: req.auth.activeRoleName,
       permissions: req.auth.permissions,
@@ -442,6 +468,76 @@ authRouter.post('/reset-password', async (req, res, next) => {
       res.status(400).json({ error: 'Token inválido ou expirado.' });
       return;
     }
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.post('/change-password', requireAuth, async (req, res, next) => {
+  try {
+    const body = z
+      .object({
+        currentPassword: z.string().min(1),
+        newPassword: z
+          .string()
+          .min(8, 'A nova senha deve ter no mínimo 8 caracteres.')
+          .max(128),
+      })
+      .parse(req.body);
+
+    if (body.currentPassword === body.newPassword) {
+      res.status(400).json({ error: 'A nova senha deve ser diferente da senha atual.' });
+      return;
+    }
+
+    const userId = req.auth!.userId;
+    const currentSessionId = req.auth!.sessionId;
+
+    const outcome = await db.withSystemTx(async (tx) => {
+      const uRes = await tx.query<{ password_hash: string }>(
+        'SELECT password_hash FROM public.users WHERE id = $1 LIMIT 1',
+        [userId]
+      );
+      const user = uRes.rows[0];
+      if (!user || !verifyPassword(body.currentPassword, user.password_hash)) {
+        return { ok: false as const, error: 'Senha atual incorreta.' };
+      }
+
+      await tx.query(
+        `UPDATE public.users
+            SET password_hash = $1,
+                must_change_password = false,
+                password_changed_at = now(),
+                updated_at = now()
+          WHERE id = $2`,
+        [hashPassword(body.newPassword), userId]
+      );
+
+      await tx.query(
+        `UPDATE public.user_sessions
+            SET revoked_at = now()
+          WHERE user_id = $1
+            AND id <> $2
+            AND revoked_at IS NULL`,
+        [userId, currentSessionId]
+      );
+
+      await tx.query(
+        `INSERT INTO public.audit_logs (
+           tenant_id, actor_user_id, actor_role, action, entity_type, entity_id, justification
+         ) VALUES (NULL, $1, $2, 'auth.password_changed', 'user', $1, 'Troca de senha autenticada pelo usuário.')`,
+        [userId, req.auth!.isPlatformAdmin ? 'super_admin' : req.auth!.activeRoleSlug ?? 'user']
+      );
+
+      return { ok: true as const };
+    });
+
+    if (!outcome.ok) {
+      res.status(400).json({ error: outcome.error });
+      return;
+    }
+
     res.json({ ok: true });
   } catch (err) {
     next(err);

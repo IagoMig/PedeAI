@@ -9,7 +9,9 @@ export interface AuthContext {
   fullName: string;
   emailVerified: boolean;
   mfaEnabled: boolean;
+  mustChangePassword: boolean;
   activeTenantId: string | null;
+  activeTenantPlatformStatus: string | null;
   activeRoleSlug: string | null;
   activeRoleName: string | null;
   permissions: string[];
@@ -22,6 +24,7 @@ export interface AuthContext {
     roleSlug: string;
     roleName: string;
     isActive: boolean;
+    platformStatus: string;
   }>;
 }
 
@@ -54,10 +57,13 @@ export async function loadAuthContext(req: Request): Promise<AuthContext | null>
       full_name: string;
       email_verified_at: string | null;
       mfa_enabled: boolean;
+      must_change_password: boolean;
       status: string;
     }>(
       `SELECT s.id AS session_id, s.user_id, s.active_tenant_id,
-              u.email, u.full_name, u.email_verified_at, u.mfa_enabled, u.status
+              u.email, u.full_name, u.email_verified_at, u.mfa_enabled,
+              COALESCE(u.must_change_password, false) AS must_change_password,
+              u.status
          FROM public.user_sessions s
          JOIN public.users u ON u.id = s.user_id
         WHERE s.token_hash = $1
@@ -82,11 +88,13 @@ export async function loadAuthContext(req: Request): Promise<AuthContext | null>
       slug: string;
       name: string;
       is_active: boolean;
+      platform_status: string;
       role_id: string;
       role_slug: string;
       role_name: string;
     }>(
       `SELECT r.id, r.slug, r.name, r.is_active,
+              COALESCE(r.platform_status, 'active') AS platform_status,
               tm.role_id, ro.slug AS role_slug, ro.name AS role_name
          FROM public.tenant_memberships tm
          JOIN public.restaurants r ON r.id = tm.tenant_id
@@ -104,6 +112,7 @@ export async function loadAuthContext(req: Request): Promise<AuthContext | null>
       roleSlug: m.role_slug,
       roleName: m.role_name,
       isActive: m.is_active,
+      platformStatus: m.platform_status,
     }));
 
     let activeTenantId = row.active_tenant_id;
@@ -129,7 +138,9 @@ export async function loadAuthContext(req: Request): Promise<AuthContext | null>
       fullName: row.full_name,
       emailVerified: Boolean(row.email_verified_at),
       mfaEnabled: row.mfa_enabled,
+      mustChangePassword: Boolean(row.must_change_password),
       activeTenantId: activeMemb ? activeMemb.id : null,
+      activeTenantPlatformStatus: activeMemb?.platform_status ?? null,
       activeRoleSlug: activeMemb?.role_slug ?? null,
       activeRoleName: activeMemb?.role_name ?? null,
       permissions,
@@ -162,8 +173,25 @@ export function requireTenant(req: Request, res: Response, next: NextFunction): 
     res.status(401).json({ error: 'Autenticação necessária.' });
     return;
   }
+  if (req.auth.mustChangePassword) {
+    res.status(403).json({
+      error: 'Troca de senha obrigatória antes de acessar o painel.',
+      code: 'PASSWORD_CHANGE_REQUIRED',
+    });
+    return;
+  }
   if (!req.auth.activeTenantId) {
     res.status(403).json({ error: 'Nenhum restaurante vinculado à sessão. Conclua o onboarding.' });
+    return;
+  }
+  if (
+    req.auth.activeTenantPlatformStatus === 'suspended' ||
+    req.auth.activeTenantPlatformStatus === 'archived'
+  ) {
+    res.status(403).json({
+      error: 'O acesso deste restaurante ao painel encontra-se suspenso pela administração do Pedi.',
+      code: 'TENANT_SUSPENDED',
+    });
     return;
   }
   next();
@@ -173,6 +201,23 @@ export function requirePermission(permissionKey: string) {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.auth || !req.auth.activeTenantId) {
       res.status(401).json({ error: 'Autenticação e restaurante ativo são obrigatórios.' });
+      return;
+    }
+    if (req.auth.mustChangePassword) {
+      res.status(403).json({
+        error: 'Troca de senha obrigatória antes de continuar.',
+        code: 'PASSWORD_CHANGE_REQUIRED',
+      });
+      return;
+    }
+    if (
+      req.auth.activeTenantPlatformStatus === 'suspended' ||
+      req.auth.activeTenantPlatformStatus === 'archived'
+    ) {
+      res.status(403).json({
+        error: 'O acesso deste restaurante encontra-se suspenso.',
+        code: 'TENANT_SUSPENDED',
+      });
       return;
     }
     if (req.auth.activeRoleSlug === 'owner' || req.auth.activeRoleSlug === 'admin') {
@@ -192,8 +237,34 @@ export function requirePlatformAdmin(req: Request, res: Response, next: NextFunc
     res.status(401).json({ error: 'Autenticação necessária.' });
     return;
   }
+  if (req.auth.mustChangePassword) {
+    res.status(403).json({
+      error: 'Troca de senha obrigatória no primeiro acesso.',
+      code: 'PASSWORD_CHANGE_REQUIRED',
+    });
+    return;
+  }
   if (!req.auth.isPlatformAdmin) {
-    res.status(403).json({ error: 'Acesso restrito aos administradores da plataforma PedeAí.' });
+    res.status(403).json({ error: 'Acesso restrito aos administradores da plataforma Pedi.' });
+    return;
+  }
+  next();
+}
+
+export function requireSuperAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (!req.auth) {
+    res.status(401).json({ error: 'Autenticação necessária.' });
+    return;
+  }
+  if (req.auth.mustChangePassword) {
+    res.status(403).json({
+      error: 'Troca de senha obrigatória no primeiro acesso.',
+      code: 'PASSWORD_CHANGE_REQUIRED',
+    });
+    return;
+  }
+  if (!req.auth.isPlatformAdmin || req.auth.platformAccessLevel !== 'super_admin') {
+    res.status(403).json({ error: 'Acesso exclusivo ao Super Admin proprietário do Pedi.' });
     return;
   }
   next();

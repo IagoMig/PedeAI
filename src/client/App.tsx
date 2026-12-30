@@ -16,7 +16,13 @@ import {
   SecurityTechPage,
   TermsPage,
 } from './pages/public-site/InfoPages';
-import { ForgotPasswordPage, LoginPage, SignupPage, VerifyEmailPage } from './pages/auth/AuthPages';
+import {
+  ForcePasswordChangePage,
+  ForgotPasswordPage,
+  LoginPage,
+  SignupPage,
+  VerifyEmailPage,
+} from './pages/auth/AuthPages';
 import { OnboardingPage } from './pages/onboarding/OnboardingPage';
 import { OrderTrackingPage, PublicStorePage } from './pages/storefront/PublicStorePage';
 import { QrTablePage } from './pages/storefront/QrTablePage';
@@ -37,13 +43,46 @@ import { FinancePage } from './pages/app/FinancePage';
 import { MinhaEconomiaPage } from './pages/app/MinhaEconomiaPage';
 import { IntegrationsPage, SettingsPage, SubscriptionPage, TeamPage } from './pages/app/SystemPages';
 import { PlatformAdminPage } from './pages/platform/PlatformAdminPage';
+import { SuperAdminPage } from './pages/super-admin/SuperAdminPage';
 
 function RequireTenantRoute({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, logout } = useAuth();
   const loc = useLocation();
-  if (loading) return <div className="min-h-screen flex items-center justify-center text-sm text-[#6B6B6B]">Carregando...</div>;
+  if (loading) {
+    return (
+      <div className="min-h-screen pedi-ambient-canvas flex items-center justify-center text-sm text-[#9E9296]">
+        Carregando...
+      </div>
+    );
+  }
   if (!user) return <Navigate to="/login" replace />;
-  if (!user.activeTenantId) return <Navigate to={user.isPlatformAdmin ? '/platform' : '/onboarding'} replace />;
+  if (user.mustChangePassword) return <Navigate to="/alterar-senha" replace />;
+  if (!user.activeTenantId) {
+    if (user.platformAccessLevel === 'super_admin') return <Navigate to="/super-admin" replace />;
+    return <Navigate to={user.isPlatformAdmin ? '/platform' : '/onboarding'} replace />;
+  }
+  if (
+    user.activeTenantPlatformStatus === 'suspended' ||
+    user.activeTenantPlatformStatus === 'archived'
+  ) {
+    return (
+      <div className="min-h-screen pedi-ambient-canvas text-[#F6F1EC] flex items-center justify-center p-6">
+        <div className="glass-panel max-w-md w-full p-8 space-y-4 text-center">
+          <h1 className="text-xl font-extrabold text-[#F7EDDB]">Acesso ao painel suspenso</h1>
+          <p className="text-xs text-[#9E9296] leading-relaxed">
+            O acesso deste restaurante ao painel administrativo foi temporariamente suspenso pela administração do Pedi. Entre em contato com o suporte para regularização.
+          </p>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="rounded-xl bg-[#6B1A30] border border-[#F7EDDB]/20 px-4 py-2.5 text-xs font-bold text-[#F7EDDB] cursor-pointer"
+          >
+            Sair da conta
+          </button>
+        </div>
+      </div>
+    );
+  }
   if (!canAccessRoute(user, loc.pathname)) {
     const fallback = getDefaultRouteForRole(user.activeRoleSlug);
     if (fallback !== loc.pathname) {
@@ -55,9 +94,47 @@ function RequireTenantRoute({ children }: { children: React.ReactNode }) {
 
 function RequirePlatformRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-  if (loading) return <div className="min-h-screen flex items-center justify-center text-sm text-[#6B6B6B]">Carregando...</div>;
+  if (loading) {
+    return (
+      <div className="min-h-screen pedi-ambient-canvas flex items-center justify-center text-sm text-[#9E9296]">
+        Carregando...
+      </div>
+    );
+  }
   if (!user) return <Navigate to="/login" replace />;
+  if (user.mustChangePassword) return <Navigate to="/alterar-senha" replace />;
+  if (user.platformAccessLevel === 'super_admin') return <Navigate to="/super-admin" replace />;
   if (!user.isPlatformAdmin) return <Navigate to="/app" replace />;
+  return <>{children}</>;
+}
+
+function RequireSuperAdminRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="min-h-screen pedi-ambient-canvas flex items-center justify-center text-sm text-[#9E9296]">
+        Carregando...
+      </div>
+    );
+  }
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.mustChangePassword) return <Navigate to="/alterar-senha" replace />;
+  if (!user.isPlatformAdmin || user.platformAccessLevel !== 'super_admin') {
+    return <Navigate to={user.activeTenantId ? '/app' : '/login'} replace />;
+  }
+  return <>{children}</>;
+}
+
+function RequirePasswordChangeAuth({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="min-h-screen pedi-ambient-canvas flex items-center justify-center text-sm text-[#9E9296]">
+        Carregando...
+      </div>
+    );
+  }
+  if (!user) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
 
@@ -80,6 +157,14 @@ export function AppRouter() {
       {/* Autenticação e onboarding */}
       <Route path="/cadastro" element={<SignupPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/alterar-senha"
+        element={
+          <RequirePasswordChangeAuth>
+            <ForcePasswordChangePage />
+          </RequirePasswordChangeAuth>
+        }
+      />
       <Route path="/recuperar-senha" element={<ForgotPasswordPage />} />
       <Route path="/verificar-email" element={<VerifyEmailPage />} />
       <Route path="/onboarding" element={<OnboardingPage />} />
@@ -109,7 +194,17 @@ export function AppRouter() {
       <Route path="/app/assinatura" element={<RequireTenantRoute><SubscriptionPage /></RequireTenantRoute>} />
       <Route path="/app/configuracoes" element={<RequireTenantRoute><SettingsPage /></RequireTenantRoute>} />
 
-      {/* Console administrativo SaaS isolado */}
+      {/* Super Admin exclusivo do proprietário do SaaS Pedi */}
+      <Route
+        path="/super-admin/*"
+        element={
+          <RequireSuperAdminRoute>
+            <SuperAdminPage />
+          </RequireSuperAdminRoute>
+        }
+      />
+
+      {/* Console administrativo legado redireciona super_admin para /super-admin */}
       <Route path="/platform" element={<RequirePlatformRoute><PlatformAdminPage /></RequirePlatformRoute>} />
 
       {/* Pedido de mesa por QR Code criptográfico */}

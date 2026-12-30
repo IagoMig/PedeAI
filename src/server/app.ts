@@ -24,6 +24,8 @@ import { financeRouter } from './modules/finance/routes.js';
 import { notificationsRouter } from './modules/notifications/routes.js';
 import { subscriptionsRouter } from './modules/subscriptions/routes.js';
 import { platformAdminRouter } from './modules/admin/routes.js';
+import { superAdminRouter } from './modules/admin/super-admin-routes.js';
+import { billingWebhooksRouter } from './modules/admin/billing-webhooks.js';
 import { getSystemAdapterCatalog } from './integrations/adapters/index.js';
 
 export function createApp() {
@@ -124,6 +126,7 @@ export function createApp() {
 
   // Webhooks e Print Bridge (não usam sessão de cookie de usuário)
   app.use('/api/v1/webhooks/whatsapp', whatsappWebhookRouter);
+  app.use('/api/v1/webhooks/billing', billingWebhooksRouter);
   app.use('/api/v1/print-bridge', printBridgePublicRouter);
 
   // Carrega contexto de sessão autenticada
@@ -150,8 +153,9 @@ export function createApp() {
   app.use('/api/v1/tenant', notificationsRouter);
   app.use('/api/v1/tenant', subscriptionsRouter);
 
-  // Console Administrativo da Plataforma SaaS (isolado dos restaurantes)
+  // Console Administrativo da Plataforma SaaS e Super Admin exclusivo do proprietário
   app.use('/api/v1/platform', platformAdminRouter);
+  app.use('/api/v1/super-admin', superAdminRouter);
 
   // Servir build estático do React em produção
   const clientDist = path.resolve(process.cwd(), 'dist/client');

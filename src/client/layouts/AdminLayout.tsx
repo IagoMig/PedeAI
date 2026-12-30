@@ -476,6 +476,25 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
+        {user?.platformAccessLevel === 'super_admin' && (
+          <Link
+            to="/super-admin"
+            title={!sidebarExpanded ? 'Super Admin Pedi' : undefined}
+            className={`flex items-center h-9 rounded-xl text-xs font-semibold text-[#F7EDDB] bg-[#6B1A30]/75 hover:bg-[#7D2039] border border-[#F7EDDB]/22 transition-all duration-200 ${
+              sidebarExpanded ? 'px-3 justify-between gap-2' : 'justify-center px-0'
+            }`}
+          >
+            <span
+              className={`truncate whitespace-nowrap transition-all duration-250 ${
+                sidebarExpanded ? 'opacity-100 max-w-[165px]' : 'opacity-0 max-w-0 pointer-events-none'
+              }`}
+            >
+              Super Admin Pedi
+            </span>
+            <Shield className="h-3.5 w-3.5 shrink-0 text-[#F7EDDB]" />
+          </Link>
+        )}
+
         {activeTenant && (
           <Link
             to={`/${activeTenant.slug}`}

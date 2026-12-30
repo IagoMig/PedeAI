@@ -7,7 +7,9 @@ export interface AuthUser {
   fullName: string;
   emailVerified: boolean;
   mfaEnabled: boolean;
+  mustChangePassword?: boolean;
   activeTenantId: string | null;
+  activeTenantPlatformStatus?: string | null;
   activeRoleSlug: string | null;
   activeRoleName: string | null;
   permissions: string[];
@@ -20,6 +22,7 @@ export interface AuthUser {
     roleSlug: string;
     roleName: string;
     isActive: boolean;
+    platformStatus?: string;
   }>;
 }
 

@@ -97,10 +97,18 @@ export function LoginPage() {
         json: { email, password, totpCode: mfaRequired ? totpCode : undefined },
       });
       await refresh();
-      toast('Acesso autorizado.', 'success');
-      if (res.activeTenantId) navigate('/app');
-      else if (res.isPlatformAdmin) navigate('/platform');
-      else navigate('/onboarding');
+      if (res.mustChangePassword) {
+        toast('Por segurança, defina sua nova senha pessoal.', 'info');
+        navigate('/alterar-senha');
+      } else if (res.platformAccessLevel === 'super_admin' || (res.isPlatformAdmin && !res.activeTenantId)) {
+        toast('Acesso Super Admin autorizado.', 'success');
+        navigate('/super-admin');
+      } else if (res.activeTenantId) {
+        toast('Acesso autorizado.', 'success');
+        navigate('/app');
+      } else {
+        navigate('/onboarding');
+      }
     } catch (err: any) {
       if (err.message?.includes('MFA')) setMfaRequired(true);
       toast(err.message, 'error');
@@ -236,6 +244,114 @@ export function VerifyEmailPage() {
               <Button type="submit" className="w-full">Confirmar e-mail</Button>
             </form>
           )}
+        </div>
+      </div>
+    </PublicSiteLayout>
+  );
+}
+
+export function ForcePasswordChangePage() {
+  const { user, refresh, logout } = useAuth();
+  const { toast } = useToast();
+  const navigate = useNavigate();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPassword.length < 8) {
+      toast('A nova senha deve ter no mínimo 8 caracteres.', 'error');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast('A confirmação da nova senha não confere.', 'error');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      toast('Escolha uma nova senha diferente da senha temporária inicial.', 'error');
+      return;
+    }
+    setLoading(true);
+    try {
+      await apiFetch('/api/v1/auth/change-password', {
+        method: 'POST',
+        json: { currentPassword, newPassword },
+      });
+      await refresh();
+      toast('Senha atualizada com sucesso.', 'success');
+      if (user?.platformAccessLevel === 'super_admin' || user?.isPlatformAdmin) {
+        navigate('/super-admin');
+      } else if (user?.activeTenantId) {
+        navigate('/app');
+      } else {
+        navigate('/onboarding');
+      }
+    } catch (err: any) {
+      toast(err.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <PublicSiteLayout surface="wine">
+      <div className="mx-auto max-w-md px-4 py-16 animate-fade-up">
+        <div className="glass-panel p-8 space-y-5 text-[#F6F1EC]">
+          <div>
+            <span className="inline-block rounded-full bg-[#6B1A30]/55 border border-[#F7EDDB]/20 text-[#F7EDDB] px-3 py-1 text-[11px] font-semibold mb-2.5">
+              Segurança obrigatória · Primeiro acesso
+            </span>
+            <h1 className="text-2xl font-extrabold text-[#F7EDDB]">Defina sua nova senha</h1>
+            <p className="mt-1.5 text-xs text-[#9E9296] leading-relaxed">
+              {user?.email ? `Conta ${user.email}: ` : ''}substitua a senha inicial temporária por uma senha pessoal exclusiva para liberar o acesso administrativo.
+            </p>
+          </div>
+          <form
+            onSubmit={onSubmit}
+            className="space-y-4 [&_label>span]:text-[#F7EDDB]/85 [&_input]:bg-black/35 [&_input]:border-[#F7EDDB]/15 [&_input]:text-[#F6F1EC] [&_input]:placeholder:text-[#8E7F84]"
+          >
+            <Field label="Senha atual (temporária)">
+              <Input
+                required
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+              />
+            </Field>
+            <Field label="Nova senha (mínimo 8 caracteres)">
+              <Input
+                required
+                type="password"
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+            </Field>
+            <Field label="Confirmar nova senha">
+              <Input
+                required
+                type="password"
+                minLength={8}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+              />
+            </Field>
+            <Button type="submit" variant="inverse" disabled={loading} className="w-full">
+              {loading ? 'Atualizando...' : 'Salvar nova senha e continuar'}
+            </Button>
+          </form>
+          <button
+            type="button"
+            onClick={async () => {
+              await logout();
+              navigate('/login');
+            }}
+            className="w-full text-center text-xs text-[#9E9296] hover:text-[#F7EDDB] transition-colors cursor-pointer"
+          >
+            Sair desta sessão
+          </button>
         </div>
       </div>
     </PublicSiteLayout>

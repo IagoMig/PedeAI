@@ -2,6 +2,8 @@ export const RESERVED_SLUGS = new Set([
   'api',
   'app',
   'platform',
+  'super-admin',
+  'alterar-senha',
   'onboarding',
   'mesa',
   'uploads',
