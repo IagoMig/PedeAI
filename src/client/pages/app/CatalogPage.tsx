@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Upload, Check, Trash2, Camera, Pencil, X } from 'lucide-react';
+import { Trash2, Camera, Pencil, X } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatBRL, parseBRLToCents } from '../../../shared/utils';
 import { Badge, Button, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, useToast, resolveProductImage } from '../../design-system';
@@ -259,7 +259,7 @@ export function CatalogPage() {
           <>
             <Button variant="secondary" onClick={() => setModOpen(true)}>Novo adicional</Button>
             <Button variant="secondary" onClick={() => setCatOpen(true)}>Nova categoria</Button>
-            <Button onClick={openNewProductModal}><Plus className="h-4 w-4" /> Novo produto</Button>
+            <Button onClick={openNewProductModal}>Novo produto</Button>
           </>
         }
       />
@@ -284,7 +284,7 @@ export function CatalogPage() {
                   Nenhum grupo de adicionais cadastrado ainda. Quando você cadastrar adicionais e vincular às categorias, o cardápio e o bot do WhatsApp passam a perguntar automaticamente!
                 </p>
                 <Button size="sm" onClick={() => setModOpen(true)}>
-                  <Plus className="h-4 w-4" /> Criar primeiro grupo de adicionais
+                  Criar primeiro grupo de adicionais
                 </Button>
               </div>
             ) : (
@@ -443,7 +443,7 @@ export function CatalogPage() {
               />
             </Field>
             <Button type="submit" disabled={importing}>
-              <Upload className="h-4 w-4" /> {importing ? 'Extraindo...' : 'Extrair para revisão'}
+              {importing ? 'Extraindo...' : 'Extrair para revisão'}
             </Button>
           </form>
 
@@ -457,7 +457,7 @@ export function CatalogPage() {
                   </p>
                 </div>
                 <Button onClick={publishReview} disabled={reviewItems.filter((i) => i.approved).length === 0}>
-                  <Check className="h-4 w-4" /> Publicar aprovados
+                  Publicar aprovados
                 </Button>
               </div>
 
@@ -540,7 +540,6 @@ export function CatalogPage() {
             <div className="flex-1 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E3DF] bg-[#FAF9F7] px-3 py-1.5 text-xs font-semibold cursor-pointer hover:bg-[#EFECE6]">
-                  <Upload className="h-3.5 w-3.5 text-[#702C3B]" />
                   <span>{uploadingImage ? 'Enviando foto...' : 'Enviar foto do dispositivo'}</span>
                   <input
                     type="file"
@@ -646,7 +645,7 @@ export function CatalogPage() {
                 size="sm"
                 onClick={() => setModOptions((prev) => [...prev, { name: '', price: '0,00' }])}
               >
-                <Plus className="h-3.5 w-3.5" /> Opção
+                Adicionar opção
               </Button>
             </div>
             <div className="space-y-2 max-h-44 overflow-y-auto pr-1">

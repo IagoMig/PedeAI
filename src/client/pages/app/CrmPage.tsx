@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatBRL, formatDateTimeBR } from '../../../shared/utils';
 import { Badge, Button, Input, PageHeader, Select, useToast } from '../../design-system';
@@ -39,7 +39,7 @@ export function CrmPage() {
         actions={
           <a href="/api/v1/tenant/customers/export.csv">
             <Button variant="secondary" size="sm">
-              <Download className="h-3.5 w-3.5" /> Exportar CSV
+              Exportar CSV
             </Button>
           </a>
         }

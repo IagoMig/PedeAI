@@ -31,12 +31,11 @@ export function GlassPanel({
   );
 }
 
-// --- MetricTile (Indicador expressivo com hierarquia controlada) ---
+// --- MetricTile (Indicador editorial sem ícones decorativos) ---
 export function MetricTile({
   label,
   value,
   hint,
-  icon,
   variant = 'card',
   valueClassName = '',
 }: {
@@ -49,37 +48,24 @@ export function MetricTile({
 }) {
   const isAccent = variant === 'wine' || variant === 'cream';
   return (
-    <GlassPanel variant={variant} className="p-5 sm:p-6 flex flex-col justify-between gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className={`text-[11px] font-semibold uppercase tracking-[0.13em] ${
-            isAccent ? 'text-[#F7EDDB]/78' : 'text-[#6B6B6B]'
-          }`}
-        >
-          {label}
-        </span>
-        {icon && (
-          <span
-            className={`h-8 w-8 rounded-xl flex items-center justify-center shrink-0 border ${
-              isAccent
-                ? 'bg-[#F7EDDB]/12 border-[#F7EDDB]/20 text-[#F7EDDB]'
-                : 'bg-[#F4ECEE] border-[#E4CDD2] text-[#702C3B]'
-            }`}
-          >
-            {icon}
-          </span>
-        )}
-      </div>
+    <GlassPanel variant={variant} className="p-6 flex flex-col justify-between gap-3">
+      <span
+        className={`text-[11px] font-semibold uppercase tracking-[0.15em] ${
+          isAccent ? 'text-[#F7EDDB]/72' : 'text-[#6B6B6B]'
+        }`}
+      >
+        {label}
+      </span>
       <div>
         <p
-          className={`font-display text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums leading-none ${
+          className={`font-display text-3xl sm:text-[34px] font-extrabold tracking-tight tabular-nums leading-none ${
             isAccent ? 'text-[#F7EDDB]' : 'text-[#252525]'
           } ${valueClassName}`}
         >
           {value}
         </p>
         {hint && (
-          <p className={`mt-2 text-xs ${isAccent ? 'text-[#F7EDDB]/70' : 'text-[#6B6B6B]'}`}>
+          <p className={`mt-2.5 text-xs ${isAccent ? 'text-[#F7EDDB]/65' : 'text-[#6B6B6B]'}`}>
             {hint}
           </p>
         )}
@@ -510,12 +496,11 @@ export function Tabs({
   );
 }
 
-// --- EmptyState (Visual refinado com vidro translúcido) ---
+// --- EmptyState (Tipografia limpa e editorial, sem ícones decorativos) ---
 export function EmptyState({
   title,
   description,
   action,
-  icon,
 }: {
   title: string;
   description: string;
@@ -523,13 +508,8 @@ export function EmptyState({
   icon?: React.ReactNode;
 }) {
   return (
-    <div className="py-14 px-6 text-center surface-elevated">
-      {icon && (
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F4ECEE] text-[#5B1728] border border-[#E4CDD2]">
-          {icon}
-        </div>
-      )}
-      <h3 className="text-base font-semibold text-[#252525]">{title}</h3>
+    <div className="py-16 px-6 text-center glass-surface-secondary">
+      <h3 className="text-base font-semibold tracking-tight text-[#252525]">{title}</h3>
       <p className="mt-1.5 text-sm text-[#6B6B6B] max-w-md mx-auto leading-relaxed">{description}</p>
       {action && <div className="mt-5 flex justify-center">{action}</div>}
     </div>

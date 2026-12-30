@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatBRL, parseBRLToCents } from '../../../shared/utils';
 import { Badge, Button, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, useToast } from '../../design-system';
@@ -55,7 +54,7 @@ export function MarketingPage() {
         actions={
           <>
             <Button variant="secondary" onClick={() => setCampOpen(true)}>Nova campanha</Button>
-            <Button onClick={() => setCouponOpen(true)}><Plus className="h-4 w-4" /> Novo cupom</Button>
+            <Button onClick={() => setCouponOpen(true)}>Novo cupom</Button>
           </>
         }
       />

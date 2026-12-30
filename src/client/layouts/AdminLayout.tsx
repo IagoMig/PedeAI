@@ -85,6 +85,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const sidebarCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [restaurantLogoUrl, setRestaurantLogoUrl] = useState<string | null>(null);
   const [soundOn, setSoundOn] = useState(true);
   const [bellOpen, setBellOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -102,6 +103,13 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       return true;
     }
   });
+
+  useEffect(() => {
+    if (!user?.activeTenantId) return;
+    apiFetch<{ restaurant?: { logo_url?: string | null } }>('/api/v1/tenant/restaurant')
+      .then((d) => setRestaurantLogoUrl(d?.restaurant?.logo_url || null))
+      .catch(() => undefined);
+  }, [user?.activeTenantId]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -320,7 +328,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         sidebarExpanded ? 'glass-sidebar-expanded' : ''
       }`}
     >
-      {/* Logo Pedi — versão compacta quando retraída, completa ao expandir */}
+      {/* Logo Pedi + Logo do Restaurante exclusivamente na sidebar */}
       <div className="h-16 px-3.5 flex items-center justify-between border-b border-[#F7EDDB]/[0.08] shrink-0 overflow-hidden">
         <Link
           to="/app"
@@ -331,16 +339,35 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
             }
           }}
           className="focus:outline-none flex items-center justify-center w-full lg:justify-start transition-opacity hover:opacity-90"
-          title="Pedi"
+          title={activeTenant?.name ? `Pedi · ${activeTenant.name}` : 'Pedi'}
         >
-          <div className="relative h-9 flex items-center">
+          <div className="flex items-center gap-2.5 min-w-0">
             <img
               src="/assets/brand/pedi-logo.png"
               alt="Pedi"
-              className={`object-contain transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                sidebarExpanded ? 'h-9 w-auto translate-x-1' : 'h-7 w-11 mx-auto'
+              className={`object-contain shrink-0 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                sidebarExpanded ? 'h-8 w-auto' : 'h-7 w-11 mx-auto'
               }`}
             />
+            {sidebarExpanded && (
+              <>
+                <span className="h-5 w-px bg-[#F7EDDB]/16 shrink-0" aria-hidden="true" />
+                {restaurantLogoUrl ? (
+                  <img
+                    src={restaurantLogoUrl}
+                    alt={activeTenant?.name || 'Restaurante'}
+                    className="h-8 w-8 rounded-lg object-contain bg-white/95 p-0.5 border border-[#F7EDDB]/18 shrink-0"
+                  />
+                ) : (
+                  <span
+                    title={activeTenant?.name || 'Restaurante'}
+                    className="h-8 w-8 rounded-lg bg-[#6B1A30]/75 border border-[#F7EDDB]/18 text-xs font-extrabold text-[#F7EDDB] flex items-center justify-center shrink-0"
+                  >
+                    {(activeTenant?.name || 'R').trim().slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+              </>
+            )}
           </div>
         </Link>
         {sidebarExpanded && (
@@ -491,7 +518,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      className={`min-h-screen flex ${
+      className={`min-h-screen flex relative ${
         isOrdersImmersive
           ? 'pedi-ambient-orders text-[#F6F1EC]'
           : darkMode
@@ -499,6 +526,18 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
             : 'bg-[#F7F5F2] text-[#252525]'
       }`}
     >
+      {/* Planos arquitetônicos sólidos (ZERO gradientes, ZERO neon) para tornar o blur do vidro realmente perceptível */}
+      {(darkMode || isOrdersImmersive) && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        >
+          <div className="absolute -top-32 left-[8%] h-[420px] w-[520px] rounded-full bg-[#4A0E20] opacity-[0.26] blur-[120px]" />
+          <div className="absolute top-[36%] right-[-6%] h-[440px] w-[440px] rounded-full bg-[#380B19] opacity-[0.22] blur-[130px]" />
+          <div className="absolute -bottom-36 left-[34%] h-[380px] w-[560px] rounded-full bg-[#2B0A14] opacity-[0.24] blur-[125px]" />
+        </div>
+      )}
+
       {/* Espaçador fixo de 72px no desktop para evitar qualquer reflow ao expandir a sidebar */}
       <div className="hidden lg:block w-[72px] shrink-0" aria-hidden="true" />
 
@@ -578,9 +617,9 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 relative z-10">
         <header
-          className={`h-16 sticky top-0 z-30 px-4 sm:px-7 flex items-center justify-between gap-4 ${
+          className={`h-14 sticky top-0 z-30 px-4 sm:px-7 flex items-center justify-between gap-4 ${
             isOrdersImmersive
               ? 'glass-wine text-[#F7EDDB]'
               : darkMode
@@ -589,18 +628,16 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           }`}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <Link to="/app" className="lg:hidden shrink-0">
+            <Link to="/app" className="lg:hidden shrink-0 inline-flex items-center gap-2">
               <BrandMark dark size="sm" />
+              {restaurantLogoUrl && (
+                <img
+                  src={restaurantLogoUrl}
+                  alt={activeTenant?.name || 'Restaurante'}
+                  className="h-7 w-7 rounded-lg object-contain bg-white/95 p-0.5 border border-[#F7EDDB]/18"
+                />
+              )}
             </Link>
-            <div className="min-w-0">
-              <p
-                className={`text-sm font-semibold tracking-tight truncate ${
-                  isOrdersImmersive || darkMode ? 'text-[#F7EDDB]' : 'text-[#252525]'
-                }`}
-              >
-                {activeTenant?.name || 'Meu Restaurante'}
-              </p>
-            </div>
             {user?.activeRoleName && (
               <span className="lg:hidden rounded-full bg-[#F7EDDB]/12 border border-[#F7EDDB]/20 text-[#F7EDDB] px-2.5 py-0.5 text-[10px] font-semibold shrink-0">
                 {user.activeRoleName}

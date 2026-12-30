@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { QrCode, Plus, Minus, ExternalLink, UtensilsCrossed, Search, Send } from 'lucide-react';
+import { Plus, Minus, Search } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatBRL, parseBRLToCents } from '../../../shared/utils';
 import { Badge, Button, Field, Input, Modal, PageHeader, Select, Tabs, useToast } from '../../design-system';
@@ -163,7 +163,7 @@ export function SalaoPage() {
         description="Abra mesas, anote pedidos direto para a cozinha e acompanhe o salão em tempo real."
         actions={
           <Button onClick={() => setNewTableOpen(true)}>
-            <Plus className="h-4 w-4" /> Nova mesa
+            Nova mesa
           </Button>
         }
       />
@@ -213,7 +213,7 @@ export function SalaoPage() {
               )}
               <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#E5E3DF]">
                 <Button variant="secondary" size="sm" onClick={() => showQr(t.id)}>
-                  <QrCode className="h-3.5 w-3.5" /> QR
+                  QR Code
                 </Button>
                 {t.status === 'free' ? (
                   <Button size="sm" onClick={() => openTable(t, true)}>
@@ -221,7 +221,7 @@ export function SalaoPage() {
                   </Button>
                 ) : (
                   <Button size="sm" onClick={() => startTableOrder(t)}>
-                    <UtensilsCrossed className="h-3.5 w-3.5" /> Anotar pedido
+                    Anotar pedido
                   </Button>
                 )}
               </div>
@@ -345,7 +345,7 @@ export function SalaoPage() {
                         </div>
                       ) : (
                         <Button type="button" size="sm" variant="secondary" onClick={() => addToCart(p)}>
-                          <Plus className="h-3.5 w-3.5" /> Adicionar
+                          Adicionar
                         </Button>
                       )}
                     </div>
@@ -374,7 +374,6 @@ export function SalaoPage() {
                 disabled={cart.length === 0 || sendingOrder}
                 onClick={submitTableOrder}
               >
-                <Send className="h-4 w-4" />
                 {sendingOrder ? 'Enviando...' : `Enviar (${cart.reduce((s, i) => s + i.quantity, 0)})`}
               </Button>
             </div>
@@ -397,7 +396,7 @@ export function SalaoPage() {
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 text-sm font-medium text-[#702C3B] hover:underline"
             >
-              Abrir cardápio da mesa <ExternalLink className="h-3.5 w-3.5" />
+              Abrir cardápio da mesa
             </a>
           </div>
         )}

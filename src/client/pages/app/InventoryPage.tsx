@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, Pencil, BookOpen } from 'lucide-react';
+import { Trash2, Pencil } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatBRL, parseBRLToCents } from '../../../shared/utils';
 import { Badge, Button, Field, Input, Modal, PageHeader, Select, Tabs, useToast } from '../../design-system';
@@ -178,10 +178,10 @@ export function InventoryPage() {
         actions={
           <div className="flex items-center gap-2">
             <Button variant="secondary" onClick={openNewRecipeModal}>
-              <BookOpen className="h-4 w-4" /> Nova ficha técnica
+              Nova ficha técnica
             </Button>
             <Button onClick={() => setIngOpen(true)}>
-              <Plus className="h-4 w-4" /> Novo ingrediente
+              Novo ingrediente
             </Button>
           </div>
         }
@@ -263,7 +263,7 @@ export function InventoryPage() {
             <div className="p-10 text-center space-y-3">
               <p className="text-sm text-[#6B6B6B]">Nenhuma ficha técnica cadastrada ainda.</p>
               <Button size="sm" onClick={openNewRecipeModal}>
-                <Plus className="h-4 w-4" /> Criar primeira ficha técnica
+                Criar primeira ficha técnica
               </Button>
             </div>
           ) : (

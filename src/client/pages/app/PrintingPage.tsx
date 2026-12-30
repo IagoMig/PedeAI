@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Printer, Plus } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { printThermalReceipt } from '../../lib/thermal-print';
 import { formatBRL, formatDateTimeBR } from '../../../shared/utils';
@@ -128,7 +127,7 @@ export function PrintingPage() {
               Gerar código Windows
             </Button>
             <Button onClick={() => setPrinterOpen(true)}>
-              <Plus className="h-4 w-4" /> Nova impressora
+              Nova impressora
             </Button>
           </>
         }
@@ -298,7 +297,7 @@ export function PrintingPage() {
                   }
                 }}
               >
-                <Printer className="h-3.5 w-3.5" /> Imprimir ({previewJob.paper_width_mm || 80}mm)
+                Imprimir ({previewJob.paper_width_mm || 80}mm)
               </Button>
             </div>
           </div>

@@ -1,19 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Printer,
-  Search,
-  Plus,
-  Clock,
-  AlertTriangle,
-  Trash2,
-  Truck,
-  Store,
-  UtensilsCrossed,
-  LayoutGrid,
-  Columns3,
-  ChevronRight,
-  CheckCircle2,
-} from 'lucide-react';
+import { Search, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatBRL, formatDateTimeBR, formatTimeAgoMinutes } from '../../../shared/utils';
 import {
@@ -27,7 +13,6 @@ import {
   Field,
   Input,
   Modal,
-  RestaurantLogo,
   Select,
   useToast,
   resolveProductImage,
@@ -68,15 +53,14 @@ function getStatusBadgeStyle(status: string) {
 function getModalityInfo(fulfillmentType: string) {
   switch (fulfillmentType) {
     case 'delivery':
-      return { label: 'Delivery', icon: Truck, tone: 'bg-[#6B1A30]/32 text-[#F2D7BF] border-[#F2D7BF]/18' };
+      return { label: 'Delivery', tone: 'bg-[#6B1A30]/32 text-[#F2D7BF] border-[#F2D7BF]/18' };
     case 'pickup':
-      return { label: 'Retirada', icon: Store, tone: 'bg-[#F7EDDB]/10 text-[#F7EDDB] border-[#F7EDDB]/15' };
+      return { label: 'Retirada', tone: 'bg-[#F7EDDB]/10 text-[#F7EDDB] border-[#F7EDDB]/15' };
     case 'dine_in':
-      return { label: 'Mesa', icon: UtensilsCrossed, tone: 'bg-[#1F6E4A]/22 text-[#84E1B1] border-[#84E1B1]/22' };
+      return { label: 'Mesa', tone: 'bg-[#1F6E4A]/22 text-[#84E1B1] border-[#84E1B1]/22' };
     default:
       return {
         label: FULFILLMENT_LABELS[fulfillmentType] || fulfillmentType,
-        icon: Store,
         tone: 'bg-[#F7EDDB]/8 text-[#ACA0A4] border-[#F7EDDB]/12',
       };
   }
@@ -297,37 +281,34 @@ export function OrdersPage() {
           : NEXT_STATUS[o.status];
     const items: any[] = Array.isArray(o.items) ? o.items : [];
     const modality = getModalityInfo(o.fulfillment_type);
-    const ModIcon = modality.icon;
     const isBusy = busyOrderId === o.id;
 
     return (
       <article
         key={o.id}
-        className={`glass-panel overflow-hidden flex flex-col justify-between transition-all ${
+        className={`glass-surface-primary overflow-hidden flex flex-col justify-between transition-all ${
           isLate ? 'border-[#F59AA0]/40' : 'hover:border-[#F7EDDB]/18'
         }`}
       >
         <div>
           {/* Cabeçalho do Pedido */}
-          <div className="px-4 py-3.5 bg-[#0D0A0C]/45 border-b border-[#F7EDDB]/8 flex items-start justify-between gap-2">
+          <div className="px-5 py-4 bg-black/20 border-b border-[#F7EDDB]/[0.06] flex items-start justify-between gap-2">
             <div className="space-y-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-display text-lg font-extrabold tabular-nums text-[#F7EDDB]">
                   #{o.order_number}
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${modality.tone}`}
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${modality.tone}`}
                 >
-                  <ModIcon className="h-3 w-3 shrink-0" />
                   {modality.label}
                 </span>
               </div>
-              <p className="text-[11px] text-[#ACA0A4] flex items-center gap-1.5 tabular-nums">
+              <p className="text-[11px] text-[#9E9296] flex items-center gap-1.5 tabular-nums">
                 <span>{formatClockTime(o.created_at)}</span>
                 <span>·</span>
-                <span className={isLate ? 'text-[#F59AA0] font-bold inline-flex items-center gap-1' : 'inline-flex items-center gap-1'}>
-                  {isLate ? <AlertTriangle className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
-                  {mins} min
+                <span className={isLate ? 'text-[#F59AA0] font-bold' : ''}>
+                  {mins} min{isLate ? ' · atraso' : ''}
                 </span>
                 <span>·</span>
                 <span className="truncate">{ORDER_CHANNEL_LABELS[o.channel] || o.channel}</span>
@@ -409,8 +390,7 @@ export function OrdersPage() {
               onClick={() => openComandaForPrint(o)}
               title="Ver e imprimir comanda (sem fotos)"
             >
-              <Printer className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Comanda</span>
+              Comanda
             </Button>
             {next && (
               <Button
@@ -419,7 +399,6 @@ export function OrdersPage() {
                 onClick={() => advanceStatus(o.id, next.status)}
               >
                 {isBusy ? '...' : next.label}
-                {!isBusy && <ChevronRight className="h-3.5 w-3.5" />}
               </Button>
             )}
           </div>
@@ -431,55 +410,52 @@ export function OrdersPage() {
   return (
     <div className="min-h-[calc(100vh-4rem)] text-[#F6F1EC] animate-fade-up">
       {/* Cabeçalho Operacional em Expo Glass */}
-      <div className="bg-[#161114]/88 backdrop-blur-xl border-b border-[#F7EDDB]/8 sticky top-16 z-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-4 space-y-4">
+      <div className="bg-[#090708]/60 backdrop-blur-2xl border-b border-[#F7EDDB]/[0.06] sticky top-14 z-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5">
-              <RestaurantLogo logoUrl={restaurant?.logo_url} name={restName} size="sm" />
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#F7EDDB]">
-                    Pedidos
-                  </h1>
-                  <span className="rounded-full bg-[#6B1A30]/60 border border-[#F7EDDB]/18 px-2.5 py-0.5 text-xs font-bold tabular-nums text-[#F7EDDB]">
-                    {visibleOrders.length}
-                  </span>
-                </div>
-                <p className="text-xs text-[#ACA0A4]">
-                  {restName} · atualização automática em tempo real
-                </p>
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-2xl font-extrabold tracking-tight text-[#F7EDDB]">
+                  Pedidos
+                </h1>
+                <span className="rounded-full bg-[#6B1A30]/45 border border-[#F7EDDB]/16 px-2.5 py-0.5 text-xs font-bold tabular-nums text-[#F7EDDB]">
+                  {visibleOrders.length}
+                </span>
               </div>
+              <p className="text-xs text-[#9E9296] mt-0.5">
+                Atualização automática em tempo real
+              </p>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              {/* Alternador Grade / Quadro Kanban (Desktop e Tablet) */}
-              <div className="hidden md:inline-flex items-center p-1 rounded-xl bg-[#0D0A0C]/75 border border-[#F7EDDB]/10">
+              {/* Alternador Grade / Quadro Kanban */}
+              <div className="hidden md:inline-flex items-center p-1 rounded-xl bg-black/35 border border-[#F7EDDB]/[0.08]">
                 <button
                   type="button"
                   onClick={() => setViewMode('grid')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
                     viewMode === 'grid'
                       ? 'bg-[#6B1A30] text-[#F7EDDB]'
-                      : 'text-[#ACA0A4] hover:text-[#F7EDDB]'
+                      : 'text-[#9E9296] hover:text-[#F7EDDB]'
                   }`}
                 >
-                  <LayoutGrid className="h-3.5 w-3.5" /> Grade
+                  Grade
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewMode('board')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
                     viewMode === 'board'
                       ? 'bg-[#6B1A30] text-[#F7EDDB]'
-                      : 'text-[#ACA0A4] hover:text-[#F7EDDB]'
+                      : 'text-[#9E9296] hover:text-[#F7EDDB]'
                   }`}
                 >
-                  <Columns3 className="h-3.5 w-3.5" /> Quadro
+                  Quadro
                 </button>
               </div>
 
               <Button variant="primary" size="md" onClick={() => setManualOpen(true)}>
-                <Plus className="h-4 w-4" /> Novo pedido
+                Novo pedido
               </Button>
             </div>
           </div>
@@ -588,12 +564,9 @@ export function OrdersPage() {
       {/* Área Principal: Modo Quadro (Kanban) ou Grade */}
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6">
         {visibleOrders.length === 0 ? (
-          <div className="glass-panel p-14 text-center max-w-md mx-auto space-y-2">
-            <div className="mx-auto h-11 w-11 rounded-2xl bg-[#6B1A30]/35 border border-[#F7EDDB]/15 flex items-center justify-center text-[#F7EDDB] mb-3">
-              <CheckCircle2 className="h-5 w-5" />
-            </div>
+          <div className="glass-surface-secondary p-16 text-center max-w-md mx-auto space-y-2">
             <h2 className="text-base font-bold text-[#F7EDDB]">Nenhum pedido neste filtro</h2>
-            <p className="text-xs text-[#ACA0A4]">
+            <p className="text-xs text-[#9E9296] leading-relaxed">
               Novos pedidos do cardápio digital, WhatsApp ou mesas aparecerão aqui automaticamente.
             </p>
           </div>
@@ -751,7 +724,7 @@ export function OrdersPage() {
                   Enviar p/ Print Bridge
                 </Button>
                 <Button size="sm" onClick={printBrowserComanda}>
-                  <Printer className="h-3.5 w-3.5" /> Imprimir comanda
+                  Imprimir comanda
                 </Button>
               </div>
             </div>

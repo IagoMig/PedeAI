@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Clock } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatTimeAgoMinutes } from '../../../shared/utils';
 import { Badge, Button, PageHeader, Select } from '../../design-system';
@@ -75,8 +74,8 @@ export function KdsPage() {
                       <Badge tone={isLate ? 'danger' : t.status === 'ready' ? 'success' : t.status === 'preparing' ? 'warning' : 'bordo'}>
                         {t.status === 'new' ? 'Novo' : t.status === 'preparing' ? 'Preparo' : 'Pronto'}
                       </Badge>
-                      <p className={`mt-1 text-xs tabular-nums inline-flex items-center gap-1 ${isLate ? 'text-[#9B2226] font-semibold' : 'text-[#6B6B6B]'}`}>
-                        <Clock className="h-3 w-3" /> {mins} min
+                      <p className={`mt-1 text-xs tabular-nums ${isLate ? 'text-[#9B2226] font-semibold' : 'text-[#6B6B6B]'}`}>
+                        {mins} min
                       </p>
                     </div>
                   </div>

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { Badge, Button, Field, Input, Modal, PageHeader, Tabs, useToast } from '../../design-system';
 
@@ -45,7 +44,7 @@ export function ReservasPage() {
         actions={
           <>
             <Button variant="secondary" onClick={() => setWaitOpen(true)}>Lista de espera</Button>
-            <Button onClick={() => setResOpen(true)}><Plus className="h-4 w-4" /> Nova reserva</Button>
+            <Button onClick={() => setResOpen(true)}>Nova reserva</Button>
           </>
         }
       />

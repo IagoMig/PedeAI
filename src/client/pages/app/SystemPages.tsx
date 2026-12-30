@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Check, Upload, ExternalLink } from 'lucide-react';
 import { apiFetch, playOrderAlertChime, playWaiterCallBell } from '../../lib/api';
 import { formatBRL, parseBRLToCents } from '../../../shared/utils';
 import { Badge, Button, Field, GlassSkeleton, Input, Modal, PageHeader, RestaurantLogo, Select, useToast } from '../../design-system';
@@ -39,7 +38,7 @@ export function TeamPage() {
         description="Adicione funcionários e defina o acesso de cada um."
         actions={
           <Button onClick={() => setOpen(true)}>
-            <Plus className="h-4 w-4" /> Adicionar
+            Adicionar
           </Button>
         }
       />
@@ -352,7 +351,7 @@ export function SubscriptionPage() {
                 <ul className="space-y-2 pt-3 border-t border-current/12 text-xs">
                   {card.includedFeatures.map((f) => (
                     <li key={f} className="flex items-center gap-2">
-                      <Check className="h-3.5 w-3.5 shrink-0" />
+                      <span className="text-[#F2D7BF] shrink-0">·</span>
                       <span>{f}</span>
                     </li>
                   ))}
@@ -513,7 +512,7 @@ export function SettingsPage() {
             rel="noreferrer"
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E3DF] bg-white px-3.5 py-2 text-xs font-bold text-[#252525] hover:bg-[#FAF9F7]"
           >
-            Ver loja <ExternalLink className="h-3.5 w-3.5" />
+            Ver loja
           </a>
         }
       />
@@ -566,7 +565,6 @@ export function SettingsPage() {
               })}
 
               <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E3DF] bg-[#FAF9F7] px-3 py-1.5 text-xs font-semibold cursor-pointer hover:bg-[#EFECE6]">
-                <Upload className="h-3.5 w-3.5 text-[#5B1728]" />
                 <span>{uploadingField === 'cover' ? 'Enviando...' : 'Enviar meu banner'}</span>
                 <input
                   type="file"
@@ -585,7 +583,6 @@ export function SettingsPage() {
             </span>
             <div className="flex flex-wrap items-center gap-2.5">
               <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E3DF] bg-[#FAF9F7] px-3.5 py-2 text-xs font-semibold cursor-pointer hover:bg-[#EFECE6]">
-                <Upload className="h-3.5 w-3.5 text-[#5B1728]" />
                 <span>{uploadingField === 'logo' ? 'Enviando...' : 'Enviar imagem da logo'}</span>
                 <input
                   type="file"

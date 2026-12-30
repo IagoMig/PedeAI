@@ -1,13 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ArrowUpRight,
-  ClipboardList,
-  ExternalLink,
-  Sparkles,
-  TrendingUp,
-  ShoppingBag,
-} from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatBRL, formatTimeAgoMinutes } from '../../../shared/utils';
 import { ORDER_CHANNEL_LABELS, ORDER_STATUS_LABELS } from '../../../shared/constants';
@@ -15,7 +7,7 @@ import {
   AreaTrendChart,
   Badge,
   Button,
-  GlassPanel,
+  GlassSkeleton,
   StatusDot,
   resolveProductImage,
 } from '../../design-system';
@@ -34,17 +26,7 @@ export function DashboardPage() {
   }, []);
 
   if (!data) {
-    return (
-      <div className="space-y-6 animate-fade-up">
-        <div className="h-14 w-64 rounded-2xl glass-card animate-pulse" />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="h-36 rounded-[20px] glass-card animate-pulse" />
-          <div className="h-36 rounded-[20px] glass-card animate-pulse" />
-          <div className="h-36 rounded-[20px] glass-wine-hero animate-pulse" />
-        </div>
-        <div className="h-72 rounded-[20px] glass-panel animate-pulse" />
-      </div>
-    );
+    return <GlassSkeleton rows={4} cards={3} />;
   }
 
   const dailyChartPoints = (data.analytics?.dailySeries || []).map((d: any) => ({
@@ -53,130 +35,113 @@ export function DashboardPage() {
   }));
 
   return (
-    <div className="space-y-7 animate-fade-up">
-      {/* Cabeçalho Executivo */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E5E3DF]">
+    <div className="space-y-8 animate-fade-up">
+      {/* Cabeçalho Editorial */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E5E3DF]">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#702C3B] mb-1">
-            Painel operacional
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#702C3B] mb-1.5">
+            Visão geral
           </p>
-          <h1 className="text-2xl sm:text-[32px] font-extrabold tracking-tight text-[#252525] leading-tight">
+          <h1 className="text-3xl sm:text-[36px] font-extrabold tracking-tight text-[#252525] leading-none">
             {data.restaurant.name}
           </h1>
-          <p className="mt-1 text-sm text-[#6B6B6B]">Resumo em tempo real da operação de hoje</p>
+          <p className="mt-2 text-sm text-[#6B6B6B]">Operação de hoje em tempo real</p>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">
           <Link to={`/${data.restaurant.slug}`} target="_blank">
             <Button variant="secondary" size="sm">
-              Abrir loja <ExternalLink className="h-3.5 w-3.5" />
+              Abrir loja
             </Button>
           </Link>
           <Link to="/app/pedidos">
             <Button size="sm">
-              Ver pedidos ({data.activeOrders.length})
+              Pedidos ({data.activeOrders.length})
             </Button>
           </Link>
         </div>
       </div>
 
-      {/* Indicadores Principais com Hierarquia de Profundidade em Vidro */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        {/* Vendas Hoje — Vidro escuro translúcido */}
-        <GlassPanel variant="panel" className="p-6 flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#6B6B6B]">
-              Vendas hoje
-            </span>
-            <span className="h-8 w-8 rounded-xl bg-[#F4ECEE] border border-[#E4CDD2] flex items-center justify-center text-[#702C3B]">
-              <TrendingUp className="h-4 w-4" strokeWidth={1.85} />
-            </span>
-          </div>
+      {/* Faixa Unificada de Indicadores em Vidro Translúcido (sem caixas repetidas e sem ícones decorativos) */}
+      <section className="glass-surface-primary overflow-hidden grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#F7EDDB]/[0.07]">
+        <div className="p-6 sm:p-8 flex flex-col justify-between gap-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#6B6B6B]">
+            Vendas hoje
+          </p>
           <div>
-            <p className="font-display text-3xl sm:text-[34px] font-extrabold tracking-tight tabular-nums text-[#252525] leading-none">
+            <p className="font-display text-4xl sm:text-[42px] font-extrabold tracking-tight tabular-nums text-[#252525] leading-none">
               {formatBRL(data.financialToday.grossCents)}
             </p>
-            <p className="mt-2 text-xs text-[#6B6B6B]">
+            <p className="mt-2.5 text-xs text-[#6B6B6B]">
               Faturamento acumulado no dia
             </p>
           </div>
-        </GlassPanel>
+        </div>
 
-        {/* Pedidos Hoje — Vidro escuro translúcido */}
-        <GlassPanel variant="panel" className="p-6 flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#6B6B6B]">
+        <div className="p-6 sm:p-8 flex flex-col justify-between gap-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#6B6B6B]">
               Pedidos hoje
-            </span>
-            <span className="h-8 w-8 rounded-xl bg-[#F4ECEE] border border-[#E4CDD2] flex items-center justify-center text-[#702C3B]">
-              <ShoppingBag className="h-4 w-4" strokeWidth={1.85} />
+            </p>
+            {data.activeOrders.length > 0 && (
+              <Badge tone="bordo">{data.activeOrders.length} em andamento</Badge>
+            )}
+          </div>
+          <div>
+            <p className="font-display text-4xl sm:text-[42px] font-extrabold tracking-tight tabular-nums text-[#252525] leading-none">
+              {data.financialToday.ordersCount}
+            </p>
+            <p className="mt-2.5 text-xs text-[#6B6B6B]">
+              Recebidos nos canais próprios
+            </p>
+          </div>
+        </div>
+
+        <Link
+          to="/app/minha-economia"
+          className="p-6 sm:p-8 bg-[#6B1A30]/28 hover:bg-[#6B1A30]/38 transition-colors flex flex-col justify-between gap-5 group focus:outline-none"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#F7EDDB]/80">
+              Economia com taxas
+            </p>
+            <span className="text-[11px] font-medium text-[#F7EDDB]/65 group-hover:text-[#F7EDDB] transition-colors">
+              Detalhar
             </span>
           </div>
           <div>
-            <div className="flex items-baseline gap-3">
-              <p className="font-display text-3xl sm:text-[34px] font-extrabold tracking-tight tabular-nums text-[#252525] leading-none">
-                {data.financialToday.ordersCount}
-              </p>
-              {data.activeOrders.length > 0 && (
-                <Badge tone="bordo">{data.activeOrders.length} em andamento</Badge>
-              )}
-            </div>
-            <p className="mt-2 text-xs text-[#6B6B6B]">
-              Pedidos recebidos nos seus canais
+            <p className="font-display text-4xl sm:text-[42px] font-extrabold tracking-tight tabular-nums text-[#F7EDDB] leading-none">
+              {formatBRL(data.savingsMonth.estimatedSavingsCents)}
+            </p>
+            <p className="mt-2.5 text-xs text-[#F7EDDB]/70">
+              Comissões preservadas neste mês
             </p>
           </div>
-        </GlassPanel>
-
-        {/* Economia com Taxas — Destaque Principal em Vidro Bordô Iluminado */}
-        <Link to="/app/minha-economia" className="block group focus:outline-none">
-          <GlassPanel
-            variant="cream"
-            className="p-6 h-full flex flex-col justify-between gap-4 hover:border-[#F7EDDB]/35"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#F7EDDB]/80 flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5 text-[#F7EDDB]" strokeWidth={1.85} />
-                Economia com taxas
-              </span>
-              <span className="h-8 w-8 rounded-xl bg-[#F7EDDB]/14 border border-[#F7EDDB]/22 flex items-center justify-center text-[#F7EDDB] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
-                <ArrowUpRight className="h-4 w-4" strokeWidth={2} />
-              </span>
-            </div>
-            <div>
-              <p className="font-display text-3xl sm:text-[36px] font-extrabold tracking-tight tabular-nums text-[#F7EDDB] leading-none">
-                {formatBRL(data.savingsMonth.estimatedSavingsCents)}
-              </p>
-              <p className="mt-2 text-xs text-[#F7EDDB]/70">
-                Preservado em comissões neste mês
-              </p>
-            </div>
-          </GlassPanel>
         </Link>
       </section>
 
-      {/* Pedidos em andamento + Situação operacional */}
+      {/* Pedidos em andamento (Surface Principal) + Status operacional (Surface Secundária) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <section className="lg:col-span-2 surface-elevated overflow-hidden flex flex-col">
-          <div className="px-6 py-4 border-b border-[#E5E3DF] flex items-center justify-between">
+        <section className="lg:col-span-2 glass-surface-primary overflow-hidden flex flex-col">
+          <div className="px-7 py-5 border-b border-[#E5E3DF] flex items-baseline justify-between gap-4">
             <div>
               <h2 className="text-base font-bold text-[#252525]">Pedidos em andamento</h2>
-              <p className="text-xs text-[#6B6B6B] mt-0.5">Acompanhe a fila ativa em tempo real</p>
+              <p className="text-xs text-[#6B6B6B] mt-0.5">Fila ativa em tempo real</p>
             </div>
             <Link
               to="/app/pedidos"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#702C3B] hover:underline"
+              className="text-xs font-semibold text-[#702C3B] hover:underline shrink-0"
             >
-              Ver todos <ArrowUpRight className="h-3.5 w-3.5" />
+              Ver todos
             </Link>
           </div>
 
           {data.activeOrders.length === 0 ? (
-            <div className="py-14 px-6 text-center flex-1 flex flex-col items-center justify-center">
-              <div className="h-12 w-12 rounded-2xl bg-[#F4ECEE] border border-[#E4CDD2] flex items-center justify-center text-[#702C3B] mb-3.5">
-                <ClipboardList className="h-5 w-5" strokeWidth={1.75} />
-              </div>
-              <p className="text-sm font-semibold text-[#252525]">Nenhum pedido em andamento agora</p>
-              <p className="mt-1 text-xs text-[#6B6B6B] max-w-xs">
-                Assim que um cliente fizer um pedido no cardápio, WhatsApp ou salão, ele aparecerá aqui.
+            <div className="py-16 px-7 text-center flex-1 flex flex-col items-center justify-center">
+              <p className="text-base font-semibold tracking-tight text-[#252525]">
+                Nenhum pedido em andamento agora
+              </p>
+              <p className="mt-1.5 text-xs text-[#6B6B6B] max-w-sm leading-relaxed">
+                Assim que um cliente finalizar um pedido pelo cardápio, WhatsApp ou salão, ele aparecerá nesta fila.
               </p>
             </div>
           ) : (
@@ -188,17 +153,17 @@ export function DashboardPage() {
                   <Link
                     key={o.id}
                     to="/app/pedidos"
-                    className="px-6 py-3.5 flex items-center justify-between gap-3 hover:bg-[#FAF9F7] transition-colors"
+                    className="px-7 py-4 flex items-center justify-between gap-4 hover:bg-[#FAF9F7] transition-colors"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
                       <img
                         src={img}
                         alt={o.customer_name}
-                        className="h-11 w-11 rounded-xl object-cover border border-[#EFECE6] shrink-0"
+                        className="h-10 w-10 rounded-xl object-cover border border-[#EFECE6] shrink-0"
                       />
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-[#252525] truncate">
-                          <span className="text-[#702C3B] font-bold tabular-nums mr-1.5">
+                          <span className="text-[#702C3B] font-bold tabular-nums mr-2">
                             #{o.order_number}
                           </span>
                           {o.customer_name}
@@ -208,7 +173,7 @@ export function DashboardPage() {
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex items-center gap-3.5 shrink-0">
                       <Badge
                         tone={
                           o.status === 'ready'
@@ -231,30 +196,30 @@ export function DashboardPage() {
           )}
         </section>
 
-        <section className="hairline-card p-6 flex flex-col justify-between gap-5">
+        <section className="glass-surface-secondary p-7 flex flex-col justify-between gap-6">
           <div>
             <h2 className="text-base font-bold text-[#252525]">Status operacional</h2>
-            <p className="text-xs text-[#6B6B6B] mt-0.5 mb-4">Canais e dispositivos conectados</p>
+            <p className="text-xs text-[#6B6B6B] mt-0.5 mb-5">Canais e dispositivos</p>
             <div className="divide-y divide-[#E5E3DF] text-sm">
-              <div className="py-3 flex items-center justify-between">
+              <div className="py-3.5 flex items-center justify-between">
                 <span className="text-[#6B6B6B]">Loja online</span>
                 <StatusDot
                   active={data.operational.storeActive}
                   label={data.operational.storeActive ? 'Aberta' : 'Oculta'}
                 />
               </div>
-              <div className="py-3 flex items-center justify-between">
+              <div className="py-3.5 flex items-center justify-between">
                 <span className="text-[#6B6B6B]">WhatsApp</span>
                 <StatusDot active={true} label="Ativo" />
               </div>
-              <div className="py-3 flex items-center justify-between">
+              <div className="py-3.5 flex items-center justify-between">
                 <span className="text-[#6B6B6B]">Impressora</span>
                 <StatusDot
                   active={data.operational.printBridgeOnline}
                   label={data.operational.printBridgeOnline ? 'Conectada' : 'Offline'}
                 />
               </div>
-              <div className="py-3 flex items-center justify-between">
+              <div className="py-3.5 flex items-center justify-between">
                 <span className="text-[#6B6B6B]">Caixa</span>
                 <StatusDot
                   active={data.operational.cashSessionOpen}
@@ -271,21 +236,21 @@ export function DashboardPage() {
         </section>
       </div>
 
-      {/* Gráfico fluido de vendas dos últimos 7 dias */}
-      <section className="surface-elevated p-6 sm:p-7">
-        <div className="flex items-center justify-between mb-5">
+      {/* Evolução de Vendas em Surface Principal */}
+      <section className="glass-surface-primary p-7">
+        <div className="flex items-baseline justify-between gap-4 mb-6">
           <div>
             <h2 className="text-base font-bold text-[#252525]">Vendas nos últimos 7 dias</h2>
             <p className="text-xs text-[#6B6B6B] mt-0.5">Evolução diária do faturamento</p>
           </div>
           <Link
             to="/app/financeiro"
-            className="text-xs font-semibold text-[#702C3B] hover:underline inline-flex items-center gap-1"
+            className="text-xs font-semibold text-[#702C3B] hover:underline shrink-0"
           >
-            Relatório completo <ArrowUpRight className="h-3.5 w-3.5" />
+            Relatório completo
           </Link>
         </div>
-        <AreaTrendChart data={dailyChartPoints} formatValue={(v) => formatBRL(v)} height={204} />
+        <AreaTrendChart data={dailyChartPoints} formatValue={(v) => formatBRL(v)} height={210} />
       </section>
     </div>
   );

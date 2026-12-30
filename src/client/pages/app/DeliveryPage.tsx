@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatBRL, parseBRLToCents } from '../../../shared/utils';
 import { Badge, Button, Field, Input, Modal, PageHeader, Select, Tabs, useToast } from '../../design-system';
@@ -270,7 +270,7 @@ export function DeliveryPage() {
         description="Digite sua cidade abaixo para puxar todos os bairros automaticamente."
         actions={
           <Button onClick={() => (tab === 'couriers' ? setCourierOpen(true) : setZoneOpen(true))}>
-            <Plus className="h-4 w-4" /> {tab === 'couriers' ? 'Novo entregador' : 'Adicionar bairro manual'}
+            {tab === 'couriers' ? 'Novo entregador' : 'Adicionar bairro manual'}
           </Button>
         }
       />
@@ -354,7 +354,7 @@ export function DeliveryPage() {
                     ])
                   }
                 >
-                  <Plus className="h-3.5 w-3.5" /> Adicionar faixa
+                  Adicionar faixa
                 </Button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">

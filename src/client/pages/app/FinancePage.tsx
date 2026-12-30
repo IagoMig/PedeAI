@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { formatBRL, parseBRLToCents } from '../../../shared/utils';
 import { ORDER_CHANNEL_LABELS, PAYMENT_METHOD_LABELS } from '../../../shared/constants';
@@ -87,7 +86,7 @@ export function FinancePage() {
               <option value="year">Este ano</option>
             </Select>
             <Button onClick={() => setExpOpen(true)}>
-              <Plus className="h-4 w-4" /> Nova despesa
+              Nova despesa
             </Button>
           </>
         }
