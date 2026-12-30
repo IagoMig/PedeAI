@@ -52,8 +52,22 @@
   --radius-panel: 24px;
   --radius-hero: 26px;
 
+  /* Identidade Oficial da Marca Pedi — Bordô da Logo (#4B010E), Creme Quente (#F7EDDB) e Marrons Gastronômicos */
+  --color-pedi-bordo: #4B010E;
+  --color-pedi-bordo-rich: #5E0C1D;
+  --color-pedi-wine-cellar: #31040D;
+  --color-pedi-wine-footer: #26030A;
+  --color-pedi-cream: #F7EDDB;
+  --color-pedi-offwhite: #FAF6F0;
+  --color-pedi-espresso: #2C1612;
+  --color-pedi-cacao: #5D3F35;
+  --color-pedi-brioche: #856455;
+  --color-pedi-almond: #E3D1B8;
+
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   --font-display: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  --font-pedi-display: "Fraunces", Georgia, serif;
+  --font-pedi-sans: "Nunito", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 @layer base {
@@ -657,78 +671,238 @@ html.admin-dark body {
 }
 
 /* ==========================================================================
-   LANDING PAGE PÚBLICA — EXPO GLASS & ADVANCED MOTION (ZERO GRADIENTES / NEON)
+   IDENTIDADE VISUAL PEDI — EDITORIAL GASTRONÔMICO & EXPO GLASS DE MARCA
+   Bordô oficial (#4B010E), Vinho (#31040D), Creme (#F7EDDB) e Off-white (#FAF6F0)
+   ZERO gradientes · ZERO neon · ZERO predominância preta
    ========================================================================== */
 
+.pedi-brand-site,
+.pedi-brand-site button,
+.pedi-brand-site a,
+.pedi-brand-site input,
+.pedi-brand-site select,
+.pedi-brand-site textarea {
+  font-family: var(--font-pedi-sans);
+}
+
+.pedi-brand-site h1,
+.pedi-brand-site h2,
+.font-pedi-display {
+  font-family: var(--font-pedi-display);
+  font-variation-settings: "SOFT" 100, "WONK" 0;
+  letter-spacing: -0.024em;
+}
+
+.font-pedi-rounded {
+  font-family: var(--font-pedi-sans);
+  letter-spacing: -0.022em;
+}
+
+/* Palco Vinho para páginas públicas de autenticação / onboarding (sem fundo preto) */
 .landing-stage {
   position: relative;
-  background-color: #0B0709;
-  color: #F6F1EC;
+  background-color: #3A040E;
+  color: #F7EDDB;
 }
 
-.landing-glass-hero {
-  background: rgba(255, 246, 240, 0.048);
-  backdrop-filter: blur(28px) saturate(170%);
-  -webkit-backdrop-filter: blur(28px) saturate(170%);
-  border: 1px solid rgba(247, 237, 219, 0.11);
+/* Header Expo Glass com tonalidade Bordô & Creme da Logo */
+.pedi-header-glass {
+  background: rgba(75, 1, 14, 0.72);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border-bottom: 1px solid rgba(247, 237, 219, 0.12);
+  box-shadow: inset 0 1px 0 rgba(247, 237, 219, 0.14);
+}
+
+.pedi-header-glass-scrolled {
+  background: rgba(66, 2, 13, 0.88);
+  backdrop-filter: blur(26px) saturate(155%);
+  -webkit-backdrop-filter: blur(26px) saturate(155%);
+  border-bottom: 1px solid rgba(247, 237, 219, 0.18);
   box-shadow:
-    inset 0 1px 0 rgba(247, 237, 219, 0.22),
-    inset 1px 0 0 rgba(247, 237, 219, 0.06),
-    0 32px 76px -24px rgba(0, 0, 0, 0.84);
+    inset 0 1px 0 rgba(247, 237, 219, 0.20),
+    0 16px 38px -18px rgba(34, 2, 8, 0.52);
 }
 
-.landing-glass-float {
-  background: rgba(22, 13, 17, 0.72);
-  backdrop-filter: blur(24px) saturate(175%);
-  -webkit-backdrop-filter: blur(24px) saturate(175%);
-  border: 1px solid rgba(247, 237, 219, 0.15);
+/* Expo Glass Bordô — vidro quente sobre seções Bordô e Vinho */
+.pedi-glass-bordo,
+.landing-glass-bordo {
+  background: rgba(102, 14, 32, 0.50);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  border: 1px solid rgba(247, 237, 219, 0.20);
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 219, 0.26),
+    0 24px 52px -22px rgba(26, 2, 7, 0.56);
+  transition:
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.25s ease,
+    background-color 0.25s ease,
+    box-shadow 0.3s ease;
+}
+
+/* Expo Glass Creme Translúcido — véu de creme suave sobre Bordô/Vinho */
+.pedi-glass-wine,
+.landing-glass-hero,
+.landing-glass-panel {
+  background: rgba(247, 237, 219, 0.085);
+  backdrop-filter: blur(24px) saturate(148%);
+  -webkit-backdrop-filter: blur(24px) saturate(148%);
+  border: 1px solid rgba(247, 237, 219, 0.18);
   box-shadow:
     inset 0 1px 0 rgba(247, 237, 219, 0.25),
-    0 24px 56px -18px rgba(0, 0, 0, 0.80);
+    0 26px 58px -24px rgba(24, 2, 7, 0.58);
+  transition:
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.25s ease,
+    background-color 0.25s ease,
+    box-shadow 0.3s ease;
 }
 
-.landing-glass-panel {
-  background: rgba(255, 246, 240, 0.036);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid rgba(247, 237, 219, 0.085);
+/* Expo Glass Flutuante sobre fotografias gastronômicas */
+.pedi-glass-float,
+.landing-glass-float {
+  background: rgba(68, 4, 16, 0.82);
+  backdrop-filter: blur(20px) saturate(155%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
+  border: 1px solid rgba(247, 237, 219, 0.26);
   box-shadow:
-    inset 0 1px 0 rgba(247, 237, 219, 0.14),
-    0 20px 48px -22px rgba(0, 0, 0, 0.72);
-  transition:
-    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.28s ease,
-    background-color 0.28s ease,
-    box-shadow 0.32s ease;
+    inset 0 1px 0 rgba(247, 237, 219, 0.30),
+    0 20px 44px -18px rgba(32, 2, 8, 0.54);
 }
 
-.landing-glass-bordo {
-  background: rgba(104, 24, 46, 0.34);
-  backdrop-filter: blur(26px) saturate(175%);
-  -webkit-backdrop-filter: blur(26px) saturate(175%);
-  border: 1px solid rgba(247, 237, 219, 0.19);
+/* Expo Glass Claro — porcelana e creme translúcido para seções Creme e Off-white */
+.pedi-glass-cream {
+  background: rgba(255, 252, 246, 0.76);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid rgba(75, 1, 14, 0.11);
   box-shadow:
-    inset 0 1px 0 rgba(247, 237, 219, 0.28),
-    0 26px 60px -20px rgba(0, 0, 0, 0.78);
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 22px 48px -26px rgba(44, 22, 18, 0.14);
   transition:
-    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.28s ease,
-    background-color 0.28s ease;
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.25s ease,
+    background-color 0.25s ease,
+    box-shadow 0.3s ease;
+}
+
+.pedi-glass-cream-hover:hover {
+  transform: translateY(-3px);
+  border-color: rgba(75, 1, 14, 0.22);
+  background: rgba(255, 253, 249, 0.88);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    0 26px 52px -24px rgba(44, 22, 18, 0.19);
 }
 
 .landing-glass-hover:hover {
   transform: translateY(-3px);
-  border-color: rgba(247, 237, 219, 0.22);
-  background: rgba(255, 246, 240, 0.058);
-  box-shadow:
-    inset 0 1px 0 rgba(247, 237, 219, 0.24),
-    0 26px 58px -20px rgba(0, 0, 0, 0.80);
+  border-color: rgba(247, 237, 219, 0.28);
+  background: rgba(247, 237, 219, 0.12);
 }
 
+.pedi-glass-bordo.landing-glass-hover:hover,
 .landing-glass-bordo.landing-glass-hover:hover {
   transform: translateY(-3px);
-  border-color: rgba(247, 237, 219, 0.30);
-  background: rgba(116, 28, 52, 0.42);
+  border-color: rgba(247, 237, 219, 0.32);
+  background: rgba(114, 16, 36, 0.60);
+}
+
+/* Botões Arredondados de Marca (formato cápsula inspirado nos terminais da logo Pedi) */
+.pedi-btn-cream {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  border-radius: 9999px;
+  background-color: #F7EDDB;
+  color: #4B010E;
+  font-weight: 800;
+  border: 1px solid #F7EDDB;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 12px 28px -12px rgba(24, 2, 7, 0.48);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+  cursor: pointer;
+}
+
+.pedi-btn-cream:hover {
+  background-color: #FFF9EE;
+  transform: translateY(-1.5px);
+}
+
+.pedi-btn-cream:active {
+  transform: scale(0.985);
+}
+
+.pedi-btn-bordo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  border-radius: 9999px;
+  background-color: #4B010E;
+  color: #F7EDDB;
+  font-weight: 800;
+  border: 1px solid rgba(75, 1, 14, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(247, 237, 219, 0.24),
+    0 14px 28px -14px rgba(75, 1, 14, 0.42);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+  cursor: pointer;
+}
+
+.pedi-btn-bordo:hover {
+  background-color: #5F0A1B;
+  transform: translateY(-1.5px);
+}
+
+.pedi-btn-bordo:active {
+  transform: scale(0.985);
+}
+
+.pedi-btn-glass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  border-radius: 9999px;
+  background: rgba(247, 237, 219, 0.11);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #F7EDDB;
+  font-weight: 700;
+  border: 1px solid rgba(247, 237, 219, 0.26);
+  box-shadow: inset 0 1px 0 rgba(247, 237, 219, 0.20);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease;
+  cursor: pointer;
+}
+
+.pedi-btn-glass:hover {
+  background: rgba(247, 237, 219, 0.18);
+  border-color: rgba(247, 237, 219, 0.38);
+  transform: translateY(-1.5px);
+}
+
+.pedi-btn-outline-warm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  border-radius: 9999px;
+  background: rgba(75, 1, 14, 0.045);
+  color: #4B010E;
+  font-weight: 800;
+  border: 1px solid rgba(75, 1, 14, 0.20);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease;
+  cursor: pointer;
+}
+
+.pedi-btn-outline-warm:hover {
+  background: rgba(75, 1, 14, 0.09);
+  border-color: rgba(75, 1, 14, 0.32);
+  transform: translateY(-1.5px);
 }
 
 @keyframes floatSlowA {
@@ -736,7 +910,7 @@ html.admin-dark body {
     transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translate3d(0, -7px, 0);
+    transform: translate3d(0, -6px, 0);
   }
 }
 
@@ -745,7 +919,7 @@ html.admin-dark body {
     transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translate3d(0, 6px, 0);
+    transform: translate3d(0, 5px, 0);
   }
 }
 
@@ -759,21 +933,124 @@ html.admin-dark body {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-float-slow-a,
-  .animate-float-slow-b {
+  .animate-float-slow-b,
+  .animate-pedi-word,
+  .animate-pedi-stage,
+  .animate-pedi-splash-logo,
+  .animate-pedi-splash-ring,
+  .animate-pedi-splash-bar,
+  .animate-pedi-tab-progress {
     animation: none !important;
   }
-  .landing-glass-hover:hover {
+  .landing-glass-hover:hover,
+  .pedi-glass-cream-hover:hover {
     transform: none !important;
   }
 }
 
-/* Slider customizado refinado para a Calculadora de Economia */
+/* ==========================================================================
+   SPLASH SCREEN OFICIAL PEDI & HERO DINÂMICA (ZERO GRADIENTES / ZERO NEON)
+   ========================================================================== */
+@keyframes pediSplashLogoIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.88) translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes pediSplashRing {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pediSplashBar {
+  0% {
+    transform: scaleX(0.08);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes pediWordSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pediStageReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.992);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pediTabProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.animate-pedi-splash-logo {
+  animation: pediSplashLogoIn 0.58s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-pedi-splash-ring {
+  animation: pediSplashRing 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-pedi-splash-bar {
+  transform-origin: left center;
+  animation: pediSplashBar 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-pedi-word {
+  display: inline-block;
+  animation: pediWordSlideIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-pedi-stage {
+  animation: pediStageReveal 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-pedi-tab-progress {
+  transform-origin: left center;
+  animation: pediTabProgress 5.2s linear forwards;
+}
+
+/* Sliders customizados na identidade Bordô & Creme */
 .pedi-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 6px;
+  height: 7px;
   border-radius: 9999px;
-  background: rgba(247, 237, 219, 0.14);
+  background: rgba(247, 237, 219, 0.20);
   outline: none;
   cursor: pointer;
 }
@@ -781,12 +1058,12 @@ html.admin-dark body {
 .pedi-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 9999px;
   background: #F7EDDB;
-  border: 3px solid #6B1A30;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+  border: 3px solid #4B010E;
+  box-shadow: 0 3px 10px rgba(32, 2, 8, 0.45);
   cursor: pointer;
   transition: transform 0.15s ease;
 }
@@ -796,12 +1073,49 @@ html.admin-dark body {
 }
 
 .pedi-slider::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 9999px;
   background: #F7EDDB;
-  border: 3px solid #6B1A30;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+  border: 3px solid #4B010E;
+  box-shadow: 0 3px 10px rgba(32, 2, 8, 0.45);
+  cursor: pointer;
+}
+
+.pedi-slider-cream {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 8px;
+  border-radius: 9999px;
+  background: rgba(75, 1, 14, 0.14);
+  outline: none;
+  cursor: pointer;
+}
+
+.pedi-slider-cream::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: #4B010E;
+  border: 3.5px solid #F7EDDB;
+  box-shadow: 0 4px 12px rgba(75, 1, 14, 0.34);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.pedi-slider-cream::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+.pedi-slider-cream::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: #4B010E;
+  border: 3.5px solid #F7EDDB;
+  box-shadow: 0 4px 12px rgba(75, 1, 14, 0.34);
   cursor: pointer;
 }
 

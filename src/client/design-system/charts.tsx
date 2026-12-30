@@ -75,10 +75,10 @@ export function AreaTrendChart({
       ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${baselineY} L ${coords[0].x.toFixed(1)} ${baselineY} Z`
       : '';
 
-  const strokeColor = theme === 'wine' ? '#F7EDDB' : isDarkOrWine ? '#E8C5B0' : '#5B1728';
-  const gridColor = isDarkOrWine ? 'rgba(247, 237, 219, 0.08)' : '#ECEAE5';
-  const labelColor = isDarkOrWine ? 'rgba(247, 237, 219, 0.56)' : '#6B6B6B';
-  const dotBg = isDarkOrWine ? '#1B0E12' : '#FFFFFF';
+  const strokeColor = theme === 'wine' ? '#F7EDDB' : isDarkOrWine ? '#E8C5B0' : '#4B010E';
+  const gridColor = isDarkOrWine ? 'rgba(247, 237, 219, 0.12)' : '#E5D5BE';
+  const labelColor = theme === 'wine' ? 'rgba(247, 237, 219, 0.72)' : isDarkOrWine ? 'rgba(247, 237, 219, 0.56)' : '#5D3F35';
+  const dotBg = theme === 'wine' ? '#4B010E' : isDarkOrWine ? '#1B0E12' : '#FAF6F0';
 
   const activeIndex = hoverIdx !== null ? hoverIdx : coords.length - 1;
   const activeCoord = coords[activeIndex];
@@ -230,13 +230,18 @@ export function BarMetricChart({
         {data.map((item, idx) => {
           const pct = item.value === 0 ? 4 : Math.max(10, Math.round((item.value / maxVal) * 100));
           const isLast = idx === data.length - 1;
-          const barStyle = isDarkOrWine
-            ? isLast
-              ? 'bg-[#F7EDDB]/85 border border-[#F7EDDB]/45'
-              : 'bg-[#A64860]/38 hover:bg-[#C66A80]/60 border border-[#F7EDDB]/14'
-            : isLast
-              ? 'bg-[#5B1728]'
-              : 'bg-[#702C3B]/30 hover:bg-[#702C3B]/65';
+          const barStyle =
+            theme === 'wine'
+              ? isLast
+                ? 'bg-[#F7EDDB] border border-[#F7EDDB]'
+                : 'bg-[#F7EDDB]/26 hover:bg-[#F7EDDB]/42 border border-[#F7EDDB]/24'
+              : isDarkOrWine
+                ? isLast
+                  ? 'bg-[#F7EDDB]/85 border border-[#F7EDDB]/45'
+                  : 'bg-[#A64860]/38 hover:bg-[#C66A80]/60 border border-[#F7EDDB]/14'
+                : isLast
+                  ? 'bg-[#4B010E]'
+                  : 'bg-[#702C3B]/28 hover:bg-[#702C3B]/60';
           return (
             <div key={`${item.label}-${idx}`} className="h-full flex flex-col justify-end items-center gap-1.5 group">
               <span
@@ -266,8 +271,12 @@ export function BarMetricChart({
         {data.map((item, idx) => (
           <span
             key={`${item.label}-lbl-${idx}`}
-            className={`text-[11px] text-center truncate tabular-nums ${
-              isDarkOrWine ? 'text-[#A89A9E]' : 'text-[#6B6B6B]'
+            className={`text-[11px] text-center truncate tabular-nums font-semibold ${
+              theme === 'wine'
+                ? 'text-[#F7EDDB]/78'
+                : isDarkOrWine
+                  ? 'text-[#A89A9E]'
+                  : 'text-[#5D3F35]'
             }`}
           >
             {item.label}

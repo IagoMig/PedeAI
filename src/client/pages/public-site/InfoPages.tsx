@@ -23,10 +23,10 @@ export function FeaturesPage() {
   ];
   return (
     <PublicSiteLayout>
-      <div className="bg-[#5B1728] text-white">
+      <div className="bg-[#4B010E] text-[#F7EDDB]">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-16">
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Funcionalidades</h1>
-          <p className="mt-2 text-base text-white/80 max-w-xl">
+          <p className="mt-2 text-base text-[#EAD7C3] max-w-xl">
             Tudo integrado em um único painel simples para a rotina do restaurante.
           </p>
         </div>
@@ -48,17 +48,17 @@ export function FeaturesPage() {
 
 export function HowItWorksPage() {
   const steps = [
-    ['1. Cadastre seu restaurante', 'Informe o nome da loja, escolha sua cor, banner e digite sua cidade para carregar todos os bairros automaticamente.'],
-    ['2. Monte ou importe o cardápio', 'Cadastre seus produtos ou envie um PDF para importar rapidamente.'],
-    ['3. Compartilhe seu link', 'Seus clientes fazem pedidos em uma tela rápida igual aos aplicativos de delivery, pelo celular ou computador.'],
-    ['4. Receba e imprima na hora', 'Os pedidos chegam na tela com som e imprimem a comanda limpa direto na cozinha.'],
+    ['Cadastre seu restaurante', 'Informe o nome da loja, escolha sua cor, banner e digite sua cidade para carregar todos os bairros automaticamente.'],
+    ['Monte ou importe o cardápio', 'Cadastre seus produtos ou envie um PDF para importar rapidamente.'],
+    ['Compartilhe seu link', 'Seus clientes fazem pedidos em uma tela rápida igual aos aplicativos de delivery, pelo celular ou computador.'],
+    ['Receba e imprima na hora', 'Os pedidos chegam na tela com som e imprimem a comanda limpa direto na cozinha.'],
   ];
   return (
     <PublicSiteLayout>
-      <div className="bg-[#5B1728] text-white">
+      <div className="bg-[#4B010E] text-[#F7EDDB]">
         <div className="mx-auto max-w-4xl px-4 sm:px-6 py-16">
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Como funciona</h1>
-          <p className="mt-2 text-base text-white/80">
+          <p className="mt-2 text-base text-[#EAD7C3]">
             Coloque seu restaurante para vender no mesmo dia em quatro passos simples.
           </p>
         </div>
@@ -73,9 +73,9 @@ export function HowItWorksPage() {
             </div>
           ))}
         </div>
-        <Link to="/cadastro">
-          <Button size="xl">Começar 2 meses grátis</Button>
-        </Link>
+          <Link to="/cadastro">
+            <Button size="xl">Começar grátis</Button>
+          </Link>
       </div>
     </PublicSiteLayout>
   );
@@ -84,12 +84,12 @@ export function HowItWorksPage() {
 export function PlansPage() {
   return (
     <PublicSiteLayout>
-      <section className="bg-[#5B1728] text-white">
+      <section className="bg-[#4B010E] text-[#F7EDDB]">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-16 text-center">
           <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight">
             Planos claros e sem comissão
           </h1>
-          <p className="mt-3 text-base text-white/80 max-w-xl mx-auto">
+          <p className="mt-3 text-base text-[#EAD7C3] max-w-xl mx-auto">
             Teste grátis por 2 meses ou escolha o Plano Pro com WhatsApp incluso.
           </p>
         </div>
@@ -129,7 +129,7 @@ export function PlansPage() {
                   </span>
                   <p
                     className={`mt-2 text-xs font-medium ${
-                      card.recommended ? 'text-white/80' : 'text-[#5B1728]'
+                      card.recommended ? 'text-[#EAD7C3]' : 'text-[#5B1728]'
                     }`}
                   >
                     {card.billingSummary}
@@ -207,7 +207,7 @@ export function PlanComparisonPage() {
 
   return (
     <PublicSiteLayout>
-      <section className="bg-[#5B1728] text-white">
+      <section className="bg-[#4B010E] text-[#F7EDDB]">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 py-14">
           <h1 className="text-3xl font-extrabold tracking-tight">Comparativo de planos</h1>
         </div>
@@ -250,7 +250,7 @@ export function FaqPage() {
   ];
   return (
     <PublicSiteLayout>
-      <div className="bg-[#5B1728] text-white">
+      <div className="bg-[#4B010E] text-[#F7EDDB]">
         <div className="mx-auto max-w-4xl px-4 sm:px-6 py-14">
           <h1 className="text-3xl font-extrabold tracking-tight">Perguntas frequentes</h1>
         </div>
@@ -291,7 +291,7 @@ export function ContactPage() {
 
   return (
     <PublicSiteLayout>
-      <div className="bg-[#5B1728] text-white">
+      <div className="bg-[#4B010E] text-[#F7EDDB]">
         <div className="mx-auto max-w-2xl px-4 sm:px-6 py-14">
           <h1 className="text-3xl font-extrabold tracking-tight">Contato</h1>
         </div>
@@ -334,7 +334,7 @@ export function HelpCenterPage() {
 
   return (
     <PublicSiteLayout>
-      <div className="bg-[#5B1728] text-white">
+      <div className="bg-[#4B010E] text-[#F7EDDB]">
         <div className="mx-auto max-w-4xl px-4 sm:px-6 py-14">
           <h1 className="text-3xl font-extrabold tracking-tight">Central de ajuda</h1>
         </div>
@@ -414,10 +414,10 @@ export function SecurityTechPage() {
 
   return (
     <PublicSiteLayout>
-      <div className="bg-[#5B1728] text-white">
+      <div className="bg-[#4B010E] text-[#F7EDDB]">
         <div className="mx-auto max-w-4xl px-4 sm:px-6 py-14">
           <h1 className="text-3xl font-extrabold tracking-tight">Segurança, LGPD e Informações Técnicas</h1>
-          <p className="mt-2 text-sm text-white/80">
+          <p className="mt-2 text-sm text-[#EAD7C3]">
             Detalhes técnicos de funcionamento, proteção de dados e infraestrutura da plataforma.
           </p>
         </div>
